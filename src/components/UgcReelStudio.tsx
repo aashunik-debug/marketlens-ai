@@ -16,6 +16,7 @@ import {
   Split,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import type {
   BrandDNA,
@@ -26,6 +27,7 @@ import type {
   RenderedVideoArtifact,
   ScriptStyleKey,
   UgcCreativePack,
+  UgcHandoff,
   UgcHook,
   UgcScene,
   VisualTheme,
@@ -49,8 +51,8 @@ interface UgcReelStudioProps {
   profile: BusinessProfile;
   brandDNA: BrandDNA | null;
   language: Language;
-  incomingTopic: string | null;
-  onClearIncomingTopic: () => void;
+  ugcHandoff: UgcHandoff | null;
+  onClearHandoff: () => void;
 }
 
 const SCRIPT_STYLES: ScriptStyleKey[] = ['Founder Story', 'Fast Product Demo'];
@@ -92,22 +94,29 @@ export function UgcReelStudio({
   profile,
   brandDNA,
   language,
-  incomingTopic,
-  onClearIncomingTopic,
+  ugcHandoff,
+  onClearHandoff,
 }: UgcReelStudioProps) {
-  const defaultTopic = useMemo(
+  const fallbackBrandTopic = useMemo(
     () =>
-      incomingTopic ||
       profile.keyOffer ||
       brandDNA?.coreUSP ||
       `${profile.businessName} ${profile.primaryGoal}`,
-    [incomingTopic, profile.keyOffer, profile.businessName, profile.primaryGoal, brandDNA?.coreUSP]
+    [profile.keyOffer, profile.businessName, profile.primaryGoal, brandDNA?.coreUSP]
   );
 
-  const [topic, setTopic] = useState<string>(defaultTopic);
+  const [topic, setTopic] = useState<string>(
+    () => ugcHandoff?.topic || fallbackBrandTopic
+  );
   const [duration, setDuration] = useState<ReelDuration>(15);
   const [creative, setCreative] = useState<UgcCreativePack>(() =>
-    buildInitialUgcCreative(profile, brandDNA, defaultTopic, 15, language)
+    buildInitialUgcCreative(
+      profile,
+      brandDNA,
+      ugcHandoff?.topic || fallbackBrandTopic,
+      15,
+      language
+    )
   );
   const [selectedHookId, setSelectedHookId] = useState<string>(
     () => creative.hooks[0]?.id || 'hook-1'
@@ -143,45 +152,74 @@ export function UgcReelStudio({
   // Teleprompter Modal (Mode B)
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
 
-  // Sync creative defaults when active business, language, or incomingTopic changes
-  const prevBusinessKeyRef = useRef<string>(`${profile.id}:${profile.businessName}:${language}`);
+  // Unconditionally apply cross-tab handoff whenever triggerId fires
   useEffect(() => {
-    const key = `${profile.id}:${profile.businessName}:${language}`;
-    if (incomingTopic) {
-      setTopic(incomingTopic);
-      const nextPack = buildInitialUgcCreative(
-        profile,
-        brandDNA,
-        incomingTopic,
-        duration,
-        language
-      );
-      setCreative(nextPack);
-      setSelectedHookId(nextPack.hooks[0]?.id || 'hook-1');
-      setPreviewTime(0);
-      setIsPreviewPlaying(false);
-      prevBusinessKeyRef.current = key;
-      return;
+    if (!ugcHandoff) return;
+    setTopic(ugcHandoff.topic);
+    const nextPack = buildInitialUgcCreative(
+      profile,
+      brandDNA,
+      ugcHandoff.topic,
+      duration,
+      language
+    );
+    setCreative(nextPack);
+    setSelectedHookId(nextPack.hooks[0]?.id || 'hook-1');
+    setGenerationNotice(null);
+    setPreviewTime(0);
+    setIsPreviewPlaying(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ugcHandoff?.triggerId]);
 
-    if (prevBusinessKeyRef.current !== key) {
-      prevBusinessKeyRef.current = key;
-      const freshTopic = profile.keyOffer || `${profile.businessName} ${profile.primaryGoal}`;
-      setTopic(freshTopic);
+  // Only reset topic to brandDNA/profile offer when user switches to a different business preset AND no handoff is active
+  const prevBusinessIdRef = useRef<string>(profile.id);
+  useEffect(() => {
+    if (prevBusinessIdRef.current !== profile.id) {
+      prevBusinessIdRef.current = profile.id;
+      if (!ugcHandoff) {
+        const freshTopic =
+          profile.keyOffer || `${profile.businessName} ${profile.primaryGoal}`;
+        setTopic(freshTopic);
+        const nextPack = buildInitialUgcCreative(
+          profile,
+          brandDNA,
+          freshTopic,
+          duration,
+          language
+        );
+        setCreative(nextPack);
+        setSelectedHookId(nextPack.hooks[0]?.id || 'hook-1');
+        setGenerationNotice(null);
+        setPreviewTime(0);
+        setIsPreviewPlaying(false);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.id]);
+
+  // Rebuild localized scripts when language changes without overwriting topic
+  const prevLanguageRef = useRef<Language>(language);
+  useEffect(() => {
+    if (prevLanguageRef.current !== language) {
+      prevLanguageRef.current = language;
+      const activeTopic = ugcHandoff?.topic || topic || fallbackBrandTopic;
       const nextPack = buildInitialUgcCreative(
         profile,
         brandDNA,
-        freshTopic,
+        activeTopic,
         duration,
         language
       );
       setCreative(nextPack);
       setSelectedHookId(nextPack.hooks[0]?.id || 'hook-1');
-      setGenerationNotice(null);
       setPreviewTime(0);
       setIsPreviewPlaying(false);
     }
-  }, [profile, brandDNA, language, duration, incomingTopic]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [language]);
 
   // Preload Brand DNA product images for Canvas renderer
   useEffect(() => {
@@ -345,7 +383,7 @@ export function UgcReelStudio({
       const result = await generateUgcCreative(
         profile,
         brandDNA,
-        topic.trim() || defaultTopic,
+        topic.trim() || fallbackBrandTopic,
         duration,
         language
       );
@@ -353,9 +391,6 @@ export function UgcReelStudio({
       setSelectedHookId(result.creative.hooks[0]?.id || 'hook-1');
       if (result.usedFallback && result.notice) {
         setGenerationNotice(result.notice);
-      }
-      if (incomingTopic) {
-        onClearIncomingTopic();
       }
     } finally {
       setIsGenerating(false);
@@ -370,7 +405,7 @@ export function UgcReelStudio({
     const updated = buildInitialUgcCreative(
       profile,
       brandDNA,
-      topic.trim() || defaultTopic,
+      topic.trim() || fallbackBrandTopic,
       nextDuration,
       language
     );
@@ -563,29 +598,30 @@ export function UgcReelStudio({
             )}
           </div>
 
-          {incomingTopic && (
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[#EEF2FF] border border-[#4F46E5]/25 text-[12px] text-[#1E1B4B]">
-              <span>
-                <strong>Topic loaded from dashboard:</strong> Ready to generate a higher-retention hook.
-              </span>
-              <button
-                type="button"
-                onClick={onClearIncomingTopic}
-                className="text-[#4F46E5] font-semibold hover:underline shrink-0 cursor-pointer"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-end">
             <div className="sm:col-span-8 flex flex-col gap-1.5">
-              <label
-                htmlFor="reel-topic"
-                className="text-[12px] font-semibold text-[#0F172A]"
-              >
-                Campaign Topic / Offer Focus
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="reel-topic"
+                  className="text-[12px] font-semibold text-[#0F172A]"
+                >
+                  Campaign Topic / Offer Focus
+                </label>
+                {ugcHandoff && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#EEF2FF] border border-[#4F46E5]/25 text-[11px] font-semibold text-[#4F46E5]">
+                    <Sparkles className="w-3 h-3 shrink-0" />
+                    <span>Loaded from {ugcHandoff.sourceLabel}</span>
+                    <button
+                      type="button"
+                      onClick={onClearHandoff}
+                      aria-label="Clear handoff indicator"
+                      className="inline-flex items-center justify-center w-4 h-4 rounded-full hover:bg-[#4F46E5]/15 text-[#4F46E5] transition-colors cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
+              </div>
               <input
                 id="reel-topic"
                 type="text"

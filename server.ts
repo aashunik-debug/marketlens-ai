@@ -443,6 +443,147 @@ Requirements:
     }
   });
 
+  app.post('/api/campaign-plan', async (req, res) => {
+    try {
+      const {
+        profile,
+        brandDNA,
+        objective = 'Weekend Footfall',
+        durationDays = 7,
+        language = 'en',
+        preferredModel,
+      } = req.body ?? {};
+
+      if (!profile || !profile.businessName) {
+        return res.status(400).json({ error: 'Business profile with businessName is required.' });
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          error: 'Live AI servers are busy',
+          code: 'MISSING_API_KEY',
+        });
+      }
+
+      const safeDays = Number(durationDays) === 14 ? 14 : 7;
+      const langDirective = LANGUAGE_INSTRUCTIONS[language] || LANGUAGE_INSTRUCTIONS.en;
+      const postingHint = Array.isArray(brandDNA?.bestPostingTimes)
+        ? brandDNA.bestPostingTimes
+            .map((t: { dayRange?: string; timeSlot?: string; platform?: string }) =>
+              `${t.dayRange} ${t.timeSlot} (${t.platform})`
+            )
+            .join('; ')
+        : 'Morning 9:00 AM, Evening 6:30 PM';
+
+      const prompt = `You are a senior hyperlocal growth strategist at MarketLens AI designing a practical, day-by-day ${safeDays}-day multi-channel marketing campaign for an Indian SMB.
+
+Business Profile:
+- Business Name: ${profile.businessName}
+- Category: ${profile.category || 'Local Business'}
+- City / Area: ${profile.cityArea || 'India'}
+- Target Audience: ${profile.targetAudience || 'Local shoppers'}
+- Monthly Budget: ₹${Number(profile.monthlyBudget || 8000).toLocaleString('en-IN')}
+- Campaign Objective: ${objective}
+- Key Offer: ${profile.keyOffer || 'Introductory local offer'}
+- Brand Positioning: ${brandDNA?.positioning || ''}
+- Tone of Voice: ${brandDNA?.toneOfVoice || ''}
+- Core USP: ${brandDNA?.coreUSP || ''}
+- Best Local Posting Times: ${postingHint}
+
+Language Directive: ${langDirective}
+
+Requirements:
+1. Return a concise 1-sentence campaign strategy summary.
+2. Return EXACTLY ${safeDays} day items (dayNumber 1 through ${safeDays}), alternating cleanly across ONLY these 4 exact channels:
+   - "Instagram Reel" (include at least ${safeDays === 14 ? 5 : 3} Instagram Reel days)
+   - "WhatsApp"
+   - "Google Business"
+   - "Local Offer"
+3. For every day item include:
+   - dayNumber (integer 1..${safeDays})
+   - dayLabel (e.g. "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+   - channel (exact string: "Instagram Reel" | "WhatsApp" | "Google Business" | "Local Offer")
+   - contentTheme (punchy 4–8 word theme)
+   - copyText (ready-to-copy Instagram caption, WhatsApp broadcast message, Google Business update, or local promo script — realistic, specific to ${profile.cityArea}, including the offer)
+   - bestPostingTime (e.g. "6:30 PM IST")
+   - targetKpi (concrete metric like "6% Reel CTR" or "25 WhatsApp Replies")
+   - reelAngle (for Instagram Reel days, a sharp 1-line creative hook/angle to pre-fill in UGC Reel Studio; empty string for non-Reel days)`;
+
+      const { response } = await generateWithFallbackModels(
+        ai,
+        {
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are MarketLens AI’s Campaign Planner. Produce practical, ready-to-publish hyperlocal Indian SMB campaigns in strict JSON.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                summary: {
+                  type: Type.STRING,
+                  description: '1-sentence executive overview of the sprint strategy',
+                },
+                days: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      dayNumber: { type: Type.INTEGER },
+                      dayLabel: { type: Type.STRING },
+                      channel: { type: Type.STRING },
+                      contentTheme: { type: Type.STRING },
+                      copyText: { type: Type.STRING },
+                      bestPostingTime: { type: Type.STRING },
+                      targetKpi: { type: Type.STRING },
+                      reelAngle: { type: Type.STRING },
+                    },
+                    required: [
+                      'dayNumber',
+                      'dayLabel',
+                      'channel',
+                      'contentTheme',
+                      'copyText',
+                      'bestPostingTime',
+                      'targetKpi',
+                    ],
+                  },
+                },
+              },
+              required: ['summary', 'days'],
+            },
+          },
+        },
+        preferredModel
+      );
+
+      const rawText = (response.text ?? '').trim();
+      if (!rawText) {
+        return res.status(503).json({ error: 'Live AI servers are busy' });
+      }
+
+      const parsed = JSON.parse(rawText);
+      return res.json({
+        plan: parsed,
+        objective,
+        durationDays: safeDays,
+        language,
+        generatedAt: new Date().toISOString(),
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Service unavailable';
+      console.error('[MarketLens AI] /api/campaign-plan error:', message);
+      const status =
+        message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
+          ? 429
+          : message.includes('API_KEY') || message.includes('403')
+            ? 403
+            : 503;
+      return res.status(status).json({ error: 'Live AI servers are busy' });
+    }
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {

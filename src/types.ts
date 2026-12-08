@@ -145,3 +145,83 @@ export interface RenderedVideoArtifact {
   variantLabel: string;
   hookText: string;
 }
+
+export interface UgcHandoff {
+  topic: string;
+  angle?: string;
+  sourceLabel: string;
+  triggerId: number;
+}
+
+// Phase 3: Campaign Planner & Budget Allocator Types
+export type CampaignObjective =
+  | 'Weekend Footfall'
+  | 'WhatsApp Orders'
+  | 'Free Trial Signups'
+  | 'Festive Offer Push';
+
+export type CampaignDurationDays = 7 | 14;
+
+export type CampaignChannel =
+  | 'Instagram Reel'
+  | 'WhatsApp'
+  | 'Google Business'
+  | 'Local Offer';
+
+export interface CampaignDayItem {
+  id: string;
+  dayNumber: number;
+  dayLabel: string;
+  channel: CampaignChannel;
+  contentTheme: string;
+  copyText: string;
+  bestPostingTime: string;
+  targetKpi: string;
+  reelAngle?: string;
+}
+
+export interface CampaignPlan {
+  objective: CampaignObjective;
+  durationDays: CampaignDurationDays;
+  language: Language;
+  summary: string;
+  days: CampaignDayItem[];
+  generatedAt: string;
+  source: 'gemini' | 'fallback';
+}
+
+export interface GenerateCampaignPlanResult {
+  plan: CampaignPlan;
+  usedFallback: boolean;
+  notice?: string;
+}
+
+export type BudgetBucketKey =
+  | 'paidReelsBoost'
+  | 'whatsappIncentives'
+  | 'localCreators'
+  | 'contentProduction';
+
+export type BudgetSplitPercentages = Record<BudgetBucketKey, number>;
+
+export interface BudgetBucketBreakdown {
+  key: BudgetBucketKey;
+  label: string;
+  description: string;
+  percent: number;
+  amountINR: number;
+  estimatedReach: number;
+  estimatedClicks: number;
+  estimatedLeads: number;
+}
+
+export interface BudgetAllocationResult {
+  totalBudgetINR: number;
+  totalPercent: number;
+  buckets: BudgetBucketBreakdown[];
+  totalEstimatedReach: number;
+  totalEstimatedClicks: number;
+  totalEstimatedLeads: number;
+  estimatedCPL: number;
+}
+

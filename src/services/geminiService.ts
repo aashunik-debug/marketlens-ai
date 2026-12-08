@@ -1,7 +1,13 @@
 import type {
   BrandDNA,
   BusinessProfile,
+  CampaignChannel,
+  CampaignDayItem,
+  CampaignDurationDays,
+  CampaignObjective,
+  CampaignPlan,
   GenerateBrandDNAResult,
+  GenerateCampaignPlanResult,
   GenerateUgcCreativeResult,
   HookType,
   Language,
@@ -769,4 +775,447 @@ export async function generateUgcCreative(
     usedFallback: false,
   };
 }
+
+const VALID_CAMPAIGN_CHANNELS: CampaignChannel[] = [
+  'Instagram Reel',
+  'WhatsApp',
+  'Google Business',
+  'Local Offer',
+];
+
+const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function normalizeChannel(raw: unknown, fallback: CampaignChannel): CampaignChannel {
+  const lower = String(raw || '').toLowerCase();
+  if (lower.includes('reel') || lower.includes('insta')) return 'Instagram Reel';
+  if (lower.includes('whatsapp') || lower.includes('wa')) return 'WhatsApp';
+  if (lower.includes('google') || lower.includes('gmb') || lower.includes('map')) {
+    return 'Google Business';
+  }
+  if (lower.includes('local') || lower.includes('offer') || lower.includes('store')) {
+    return 'Local Offer';
+  }
+  return VALID_CAMPAIGN_CHANNELS.includes(raw as CampaignChannel)
+    ? (raw as CampaignChannel)
+    : fallback;
+}
+
+function buildFallbackCampaignPlan(
+  profile: BusinessProfile,
+  brandDNA: BrandDNA | null,
+  objective: CampaignObjective,
+  durationDays: CampaignDurationDays,
+  language: Language
+): CampaignPlan {
+  const name = profile.businessName.trim() || 'Your Business';
+  const area = profile.cityArea.split(',')[0]?.trim() || profile.cityArea || 'your neighborhood';
+  const fullCity = profile.cityArea.trim() || 'your city';
+  const offer = profile.keyOffer.trim() || 'Special introductory local offer';
+  const pain0 =
+    brandDNA?.buyerPainPoints?.[0] || `Inconsistent local options across ${area}`;
+  const usp = brandDNA?.coreUSP || `${name} brings crafted local value right to ${area}.`;
+
+  const bestTime0 = brandDNA?.bestPostingTimes?.[0]?.timeSlot || '9:00 AM IST';
+  const bestTime1 = brandDNA?.bestPostingTimes?.[1]?.timeSlot || '6:30 PM IST';
+  const bestTime2 = brandDNA?.bestPostingTimes?.[2]?.timeSlot || '1:30 PM IST';
+
+  const makeLocalized = (en: string, hinglish: string, hi: string, mr: string) => {
+    if (language === 'hinglish') return hinglish;
+    if (language === 'hi') return hi;
+    if (language === 'mr') return mr;
+    return en;
+  };
+
+  const base7Days: CampaignDayItem[] = [
+    {
+      id: 'day-1',
+      dayNumber: 1,
+      dayLabel: 'Mon',
+      channel: 'Instagram Reel',
+      contentTheme: makeLocalized(
+        'Curiosity Hook Launch Reel',
+        'Curiosity Hook Launch Reel',
+        'जिज्ञासा आधारित लॉन्च रील',
+        'कुतूहल निर्माण करणारे लॉन्च रील'
+      ),
+      copyText: makeLocalized(
+        `Most ${area} locals settle for average—until they try ${name}. Watch how we craft our signature experience fresh every week. Claim: ${offer}. Link in bio to lock your spot! #${area.replace(/\s+/g, '')} #MarketLens`,
+        `${area} ke 90% log yeh miss kar dete hain—par ek baar ${name} try karoge toh fark turant dikhega! Aaj ka special: ${offer}. Bio link tap karo aur apna slot book karo!`,
+        `${area} के अधिकांश लोग यह खास अनुभव चूक जाते हैं—${name} में ताज़ा और बेहतरीन गुणवत्ता का अंतर खुद देखें। खास ऑफ़र: ${offer}। अभी बायो लिंक पर टैप करें!`,
+        `${area} मधील अनेक जण हा खास अनुभव चुकवतात—${name} मध्ये दर्जाचा खरा फरक अनुभवा. खास ऑफर: ${offer}. आताच बायो लिंकवर क्लिक करा!`
+      ),
+      bestPostingTime: bestTime0,
+      targetKpi: '6.5% Reel CTR · 2,500+ Local Views',
+      reelAngle: `Curiosity Launch Hook: Why ${area} locals switch to ${name} — featuring ${offer}`,
+    },
+    {
+      id: 'day-2',
+      dayNumber: 2,
+      dayLabel: 'Tue',
+      channel: 'WhatsApp',
+      contentTheme: makeLocalized(
+        'VIP Neighborhood Broadcast Invite',
+        'VIP Local Customers WhatsApp Broadcast',
+        'वीआईपी ग्राहकों के लिए व्हाट्सऐप ब्रॉडकास्ट',
+        'व्हीआयपी ग्राहकांसाठी व्हॉट्सॲप ब्रॉडकास्ट'
+      ),
+      copyText: makeLocalized(
+        `Hi! Quick insider perk from ${name} (${fullCity}): We’ve unlocked "${offer}" exclusively for our WhatsApp circle this week. Reply "CLAIM" right here and we’ll reserve yours instantly!`,
+        `Hello! ${name} (${fullCity}) ki taraf se ek quick VIP perk: Is hafte sirf hamare WhatsApp regulars ke liye "${offer}" open hai. Bas "CLAIM" reply karo aur hum aapka slot hold kar denge!`,
+        `नमस्ते! ${name} (${fullCity}) की ओर से खास व्हाट्सऐप ऑफ़र: इस सप्ताह केवल हमारे नियमित ग्राहकों के लिए "${offer}" उपलब्ध है। तुरंत रिज़र्व करने के लिए "CLAIM" लिखकर भेजें!`,
+        `नमस्कार! ${name} (${fullCity}) कडून खास व्हॉट्सॲप ऑफर: या आठवड्यात फक्त आमच्या नियमित ग्राहकांसाठी "${offer}" उपलब्ध आहे. लगेच बुक करण्यासाठी "CLAIM" रिप्लाय करा!`
+      ),
+      bestPostingTime: bestTime2,
+      targetKpi: '28% Reply Rate · 20+ Direct Enquiries',
+    },
+    {
+      id: 'day-3',
+      dayNumber: 3,
+      dayLabel: 'Wed',
+      channel: 'Google Business',
+      contentTheme: makeLocalized(
+        'Geo-Tagged Offer Post & Photos',
+        'Google Maps Offer Update + Fresh Photos',
+        'गूगल बिज़नेस प्रोफ़ाइल ऑफ़र अपडेट',
+        'गुगल बिझनेस प्रोफाइल ऑफर अपडेट'
+      ),
+      copyText: makeLocalized(
+        `Now live in ${fullCity}: ${offer}. Visit ${name} this week for ${usp} Tap Directions or Call Now to book ahead with zero wait.`,
+        `Ab ${fullCity} mein live: ${offer}. Is week ${name} visit karo — ${usp} Directions ya Call Now tap karo aur zero wait ke saath enjoy karo.`,
+        `${fullCity} में अभी उपलब्ध: ${offer}। इस सप्ताह ${name} आएं — ${usp} सीधे लोकेशन या कॉल बटन पर क्लिक करें।`,
+        `${fullCity} मध्ये आता सुरू: ${offer}. या आठवड्यात ${name} ला भेट द्या — ${usp} लगेच लोकेशन किंवा कॉलवर क्लिक करा.`
+      ),
+      bestPostingTime: '11:30 AM IST',
+      targetKpi: '45+ Map Direction Taps · 12+ Calls',
+    },
+    {
+      id: 'day-4',
+      dayNumber: 4,
+      dayLabel: 'Thu',
+      channel: 'Instagram Reel',
+      contentTheme: makeLocalized(
+        'Pain-Point Proof & Behind-the-Scenes',
+        'Customer Pain-Point Fix + BTS Reel',
+        'ग्राहक समस्या समाधान रील (BTS)',
+        'ग्राहक अडचण उपाय आणि BTS रील'
+      ),
+      copyText: makeLocalized(
+        `Tired of this? "${pain0}" Here is exactly how we solved it at ${name} in ${area}. Save this Reel & show it at the counter or DM "OFFER" for: ${offer}.`,
+        `Sach batao—kya aap bhi isse pareshan ho? "${pain0}" Dekho ${name} (${area}) ne iska real solution kaise banaya. Reel save karo aur DM karo "OFFER" for: ${offer}.`,
+        `क्या आप भी इस परेशानी से जूझ रहे हैं? "${pain0}" देखें ${name} (${area}) ने इसका सही समाधान कैसे निकाला। रील सेव करें और "OFFER" मैसेज करें: ${offer}।`,
+        `तुम्हीही या अडचणीला कंटाळला आहात का? "${pain0}" पहा ${name} (${area}) ने यावर कसा उत्तम उपाय शोधला. रील सेव्ह करा आणि "OFFER" मेसेज करा: ${offer}.`
+      ),
+      bestPostingTime: bestTime1,
+      targetKpi: '60%+ 3-Second Hold · 35+ Saves',
+      reelAngle: `Pain-Point Fix Reel: Solving "${pain0.slice(0, 68)}" with ${name} craft proof`,
+    },
+    {
+      id: 'day-5',
+      dayNumber: 5,
+      dayLabel: 'Fri',
+      channel: 'Local Offer',
+      contentTheme: makeLocalized(
+        'Weekend Walk-In & Refer-a-Friend Card',
+        'Weekend Counter Perk + Friend Referral',
+        'वीकेंड लोकल ऑफ़र और रेफ़रल अभियान',
+        'वीकेंड स्थानिक ऑफर आणि मित्र रेफरल'
+      ),
+      copyText: makeLocalized(
+        `Weekend Neighborhood Drop (${area}): Bring a friend to ${name} before Sunday 6 PM and unlock "${offer}" plus priority service. Share this code: ${name.slice(0, 4).toUpperCase()}WKND.`,
+        `Weekend ${area} Drop: Sunday 6 PM se pehle apne friend ke saath ${name} aao aur unlock karo "${offer}". Counter ya WhatsApp pe code dikhao: ${name.slice(0, 4).toUpperCase()}WKND.`,
+        `वीकेंड ${area} स्पेशल: रविवार शाम 6 बजे से पहले किसी मित्र के साथ ${name} आएं और पाएं "${offer}"। कोड दिखाएं: ${name.slice(0, 4).toUpperCase()}WKND।`,
+        `वीकेंड ${area} स्पेशल: रविवार संध्याकाळी 6 आधी मित्रासोबत ${name} ला या आणि मिळवा "${offer}". कोड दाखवा: ${name.slice(0, 4).toUpperCase()}WKND.`
+      ),
+      bestPostingTime: '4:30 PM IST',
+      targetKpi: '18+ Offer Code Redemptions',
+    },
+    {
+      id: 'day-6',
+      dayNumber: 6,
+      dayLabel: 'Sat',
+      channel: 'Instagram Reel',
+      contentTheme: makeLocalized(
+        'Fast Product Demo + Weekend Urgency',
+        'Fast Product Close-Up + Weekend Rush Reel',
+        'फास्ट प्रोडक्ट डेमो और वीकेंड अर्जेंसी रील',
+        'फास्ट प्रोडक्ट डेमो आणि वीकेंड रील'
+      ),
+      copyText: makeLocalized(
+        `Weekend plans in ${area}? Don’t miss ${name} today—3 quick reasons locals keep coming back! Tap the WhatsApp link right now for "${offer}".`,
+        `${area} mein weekend plans ready hain? Aaj ${name} miss mat karna—3 quick reasons kyun locals har week wapas aate hain! Abhi WhatsApp link tap karo: "${offer}".`,
+        `${area} में वीकेंड प्लान बना रहे हैं? आज ${name} ज़रूर आज़माएं—तुरंत व्हाट्सऐप लिंक पर टैप करें और पाएं "${offer}"।`,
+        `${area} मध्ये वीकेंड प्लॅन करताय? आजच ${name} चा अनुभव घ्या—लगेच व्हॉट्सॲप लिंकवर टॅप करा आणि मिळवा "${offer}".`
+      ),
+      bestPostingTime: bestTime0,
+      targetKpi: '8% Link Click Rate · 30+ Leads',
+      reelAngle: `Fast Product Demo (${objective}): 3-shot visual proof + weekend urgency for ${offer}`,
+    },
+    {
+      id: 'day-7',
+      dayNumber: 7,
+      dayLabel: 'Sun',
+      channel: 'WhatsApp',
+      contentTheme: makeLocalized(
+        'Last-Chance Reminder & Review Nudge',
+        'Last-Chance Reminder + 5-Star Review Nudge',
+        'अंतिम अवसर रिमाइंडर और रिव्यू संदेश',
+        'शेवटची संधी रिमाइंडर आणि रिव्ह्यू मेसेज'
+      ),
+      copyText: makeLocalized(
+        `Final hours for this week’s ${name} special! "${offer}" closes tonight. Reply "BOOK" to lock it in before slots close—and if you visited us this week, we’d love a quick Google review!`,
+        `Aaj raat close ho raha hai ${name} ka weekly special! "${offer}" claim karne ke liye bas "BOOK" reply karo. Agar aap is week aaye the, toh ek quick Google review zaroor dena!`,
+        `${name} के इस साप्ताहिक ऑफ़र के अंतिम घंटे! "${offer}" आज रात समाप्त हो रहा है। तुरंत बुक करने के लिए "BOOK" रिप्लाय करें।`,
+        `${name} च्या या आठवड्याच्या ऑफरचे शेवटचे तास! "${offer}" आज रात्री संपत आहे. लगेच बुक करण्यासाठी "BOOK" रिप्लाय करा.`
+      ),
+      bestPostingTime: '12:30 PM IST',
+      targetKpi: '15+ Last-Day Conversions · 8+ Reviews',
+    },
+  ];
+
+  const week2Extra: CampaignDayItem[] = [
+    {
+      id: 'day-8',
+      dayNumber: 8,
+      dayLabel: 'Mon',
+      channel: 'Google Business',
+      contentTheme: makeLocalized(
+        'Customer Testimonial Highlight Post',
+        '5-Star Customer Review Spotlight',
+        'ग्राहक अनुभव और 5-स्टार रिव्यू पोस्ट',
+        'ग्राहक अनुभव आणि 5-स्टार रिव्ह्यू पोस्ट'
+      ),
+      copyText: makeLocalized(
+        `Thank you ${area} for the overwhelming love! See why neighborhood regulars rate ${name} their #1 pick. Still open this week: ${offer}.`,
+        `${area} ke itne pyaar ke liye thank you! Dekho regulars ${name} ko #1 kyun rate karte hain. Offer abhi bhi live hai: ${offer}.`,
+        `${area} के ग्राहकों के अपार प्यार के लिए धन्यवाद! जानें क्यों ${name} सबकी पहली पसंद है। ऑफ़र अभी जारी है: ${offer}।`,
+        `${area} मधील ग्राहकांच्या प्रेमाबद्दल मनःपूर्वक आभार! पहा ${name} का आहे सर्वांची पहिली पसंती. ऑफर सुरू आहे: ${offer}.`
+      ),
+      bestPostingTime: '11:00 AM IST',
+      targetKpi: '55+ Profile Views · 15+ Calls',
+    },
+    {
+      id: 'day-9',
+      dayNumber: 9,
+      dayLabel: 'Tue',
+      channel: 'Instagram Reel',
+      contentTheme: makeLocalized(
+        'Founder Story & Local Craft Reel',
+        'Founder Story + Behind The Brand Reel',
+        'फाउंडर स्टोरी और ब्रांड जर्नी रील',
+        'फाउंडर स्टोरी आणि ब्रँड प्रवास रील'
+      ),
+      copyText: makeLocalized(
+        `Why we opened ${name} right here in ${fullCity}—and why we refuse to cut corners. Tap our profile link to experience "${offer}" this week.`,
+        `Humne ${fullCity} mein ${name} kyun shuru kiya—aur quality pe kabhi compromise kyun nahi karte. Profile link tap karo for "${offer}".`,
+        `हमने ${fullCity} में ${name} की शुरुआत क्यों की—और गुणवत्ता से कभी समझौता क्यों नहीं करते। "${offer}" के लिए प्रोफ़ाइल लिंक पर जाएं।`,
+        `आम्ही ${fullCity} मध्ये ${name} का सुरू केले—आणि दर्जाशी कधीही तडजोड का करत नाही. "${offer}" साठी प्रोफाइल लिंकवर क्लिक करा.`
+      ),
+      bestPostingTime: bestTime1,
+      targetKpi: '4,000+ Local Reach · 45+ Shares',
+      reelAngle: `Founder Story Reel: Why we built ${name} in ${area} + ${offer}`,
+    },
+    {
+      id: 'day-10',
+      dayNumber: 10,
+      dayLabel: 'Wed',
+      channel: 'Local Offer',
+      contentTheme: makeLocalized(
+        'Mid-Week Neighborhood Flash Perk',
+        'Mid-Week Wednesday Flash Deal',
+        'मिड-वीक बुधवार फ्लैश ऑफ़र',
+        'मिड-वीक बुधवार फ्लॅश ऑफर'
+      ),
+      copyText: makeLocalized(
+        `Beat the Wednesday slump in ${area}! Walk in or order from ${name} between 2 PM – 7 PM today and enjoy "${offer}" with complimentary priority handling.`,
+        `Wednesday bored lag raha hai? Aaj 2 PM – 7 PM ke beech ${name} (${area}) aao ya WhatsApp order karo aur pao "${offer}" extra priority ke saath!`,
+        `बुधवार को खास बनाएं! आज दोपहर 2 से शाम 7 बजे के बीच ${name} (${area}) में पाएं "${offer}"।`,
+        `बुधवार खास बनवा! आज दुपारी 2 ते संध्याकाळी 7 दरम्यान ${name} (${area}) मध्ये मिळवा "${offer}".`
+      ),
+      bestPostingTime: '1:00 PM IST',
+      targetKpi: '22+ Mid-Week Redemptions',
+    },
+    {
+      id: 'day-11',
+      dayNumber: 11,
+      dayLabel: 'Thu',
+      channel: 'WhatsApp',
+      contentTheme: makeLocalized(
+        'Festive Combo / Bundle Catalog Drop',
+        'Festive Combo Catalog WhatsApp Drop',
+        'फेस्टिव कॉम्बो कैटलॉग व्हाट्सऐप ब्रॉडकास्ट',
+        'फेस्टिव्ह कॉम्बो कॅटलॉग व्हॉट्सॲप ब्रॉडकास्ट'
+      ),
+      copyText: makeLocalized(
+        `New Festive Bundle Alert from ${name}! We’ve bundled our top customer favorites alongside "${offer}" for faster checkout. Reply "MENU" to get instant photos & pricing.`,
+        `${name} ka naya Festive Combo Catalog live hai! "${offer}" ke saath bestsellers bundle kiye hain. Instant photos & price ke liye "MENU" reply karo!`,
+        `${name} का नया फेस्टिव कॉम्बो कैटलॉग आ गया है! "${offer}" के साथ बेस्टसेलर देखें। तुरंत फोटो और कीमत के लिए "MENU" लिखें!`,
+        `${name} चा नवीन फेस्टिव्ह कॉम्बो कॅटलॉग आला आहे! "${offer}" सोबत बेस्टसेलर पहा. फोटो व किमतीसाठी "MENU" रिप्लाय करा!`
+      ),
+      bestPostingTime: bestTime2,
+      targetKpi: '32% Catalog Open · 25+ Orders/Leads',
+    },
+    {
+      id: 'day-12',
+      dayNumber: 12,
+      dayLabel: 'Fri',
+      channel: 'Instagram Reel',
+      contentTheme: makeLocalized(
+        'Local Micro-Creator Collab Reel',
+        'Local Creator Reaction Collab Reel',
+        'स्थानीय क्रिएटर रिव्यू कोलैब रील',
+        'स्थानिक क्रिएटर रिव्ह्यू कोलॅब रील'
+      ),
+      copyText: makeLocalized(
+        `We invited ${area} locals to test ${name} blind—watch their honest first reaction! Claim the exact experience they tried: ${offer}.`,
+        `Humne ${area} ke locals ko ${name} blind-test karne bulaya—unka honest reaction dekho! Same experience aaj try karo: ${offer}.`,
+        `हमने ${area} के स्थानीय लोगों को ${name} का अनुभव कराया—उनकी सच्ची प्रतिक्रिया देखें! आज ही आज़माएं: ${offer}।`,
+        `आम्ही ${area} मधील स्थानिकांना ${name} चा अनुभव दिला—त्यांची खरी प्रतिक्रिया पहा! आजच अनुभव घ्या: ${offer}.`
+      ),
+      bestPostingTime: bestTime1,
+      targetKpi: '5,500+ Collab Reach · 80+ Profile Visits',
+      reelAngle: `Creator Reaction Collab: Honest ${area} customer reactions trying ${offer}`,
+    },
+    {
+      id: 'day-13',
+      dayNumber: 13,
+      dayLabel: 'Sat',
+      channel: 'Local Offer',
+      contentTheme: makeLocalized(
+        'Festive Weekend In-Store Experience',
+        'Festive Weekend Walk-In Showcase',
+        'फेस्टिव वीकेंड स्पेशल शोकेस',
+        'फेस्टिव्ह वीकेंड स्पेशल शोकेस'
+      ),
+      copyText: makeLocalized(
+        `Peak weekend energy at ${name}, ${fullCity}! Drop by with family or friends today for "${offer}" — limited daily slots to keep quality top-notch.`,
+        `${fullCity} mein aaj full festive vibe hai ${name} par! Family ya friends ke saath aao aur enjoy karo "${offer}" — limited daily slots!`,
+        `${fullCity} के ${name} में आज खास फेस्टिव वीकेंड! परिवार और दोस्तों के साथ आएं और पाएं "${offer}"।`,
+        `${fullCity} मधील ${name} येथे आज खास फेस्टिव्ह वीकेंड! कुटुंब आणि मित्रांसोबत या आणि मिळवा "${offer}".`
+      ),
+      bestPostingTime: '10:30 AM IST',
+      targetKpi: '35+ Weekend Footfall / Redemptions',
+    },
+    {
+      id: 'day-14',
+      dayNumber: 14,
+      dayLabel: 'Sun',
+      channel: 'WhatsApp',
+      contentTheme: makeLocalized(
+        'Sprint Finale & Repeat Buyer Club',
+        'Final Day Offer Close + Repeat VIP Club',
+        'अंतिम दिन समापन और रिपीट कस्टमर क्लब',
+        'शेवटचा दिवस आणि रिपीट ग्राहक क्लब'
+      ),
+      copyText: makeLocalized(
+        `Final call for our 14-day ${objective} sprint at ${name}! Lock in "${offer}" before midnight tonight. Reply "VIP" to get early access to next month’s neighborhood drops.`,
+        `Hamare 14-day ${objective} sprint ka last call! Aaj raat 12 baje se pehle "${offer}" lock karo. Next month ke early drops ke liye "VIP" reply karo!`,
+        `${name} के 14-दिवसीय अभियान का अंतिम दिन! आज रात 12 बजे से पहले "${offer}" बुक करें। अगले महीने के खास ऑफ़र के लिए "VIP" लिखें!`,
+        `${name} च्या 14-दिवसीय मोहिमेचा शेवटचा दिवस! आज रात्री 12 आधी "${offer}" बुक करा. पुढील महिन्याच्या खास ऑफरसाठी "VIP" रिप्लाय करा!`
+      ),
+      bestPostingTime: '5:00 PM IST',
+      targetKpi: '24+ Closing Conversions · 40+ VIP Opt-ins',
+    },
+  ];
+
+  const days = durationDays === 14 ? [...base7Days, ...week2Extra] : base7Days;
+
+  return {
+    objective,
+    durationDays,
+    language,
+    summary: makeLocalized(
+      `A ${durationDays}-day multi-channel sprint engineered to maximize ${objective} for ${name} across ${fullCity} using high-retention Reels, direct WhatsApp nudges, and local Google discovery.`,
+      `${name} (${fullCity}) ke liye ${durationDays}-day multi-channel plan jo Reels, WhatsApp broadcasts aur Google Business ke combo se maximum ${objective} drive karta hai.`,
+      `${name} (${fullCity}) के लिए ${durationDays}-दिवसीय मल्टी-चैनल अभियान जो रील्स, व्हाट्सऐप और लोकल ऑफ़र से अधिकतम ${objective} दिलाने हेतु तैयार किया गया है।`,
+      `${name} (${fullCity}) साठी ${durationDays}-दिवसीय मल्टी-चॅनेल योजना जी रील्स, व्हॉट्सॲप आणि स्थानिक ऑफरद्वारे सर्वाधिक ${objective} मिळवून देते.`
+    ),
+    days,
+    generatedAt: new Date().toISOString(),
+    source: 'fallback',
+  };
+}
+
+export function buildInitialCampaignPlan(
+  profile: BusinessProfile,
+  brandDNA: BrandDNA | null,
+  objective: CampaignObjective,
+  durationDays: CampaignDurationDays,
+  language: Language
+): CampaignPlan {
+  return buildFallbackCampaignPlan(profile, brandDNA, objective, durationDays, language);
+}
+
+function sanitizeCampaignPlan(
+  raw: { summary?: string; days?: Array<Partial<CampaignDayItem>> },
+  fallback: CampaignPlan
+): CampaignPlan {
+  const days: CampaignDayItem[] = fallback.days.map((fbDay, idx) => {
+    const candidate = raw.days?.[idx];
+    if (!candidate) return fbDay;
+    const channel = normalizeChannel(candidate.channel, fbDay.channel);
+    const contentTheme = candidate.contentTheme?.trim() || fbDay.contentTheme;
+    return {
+      id: `day-${idx + 1}`,
+      dayNumber: idx + 1,
+      dayLabel: candidate.dayLabel?.trim() || WEEKDAY_LABELS[idx % 7],
+      channel,
+      contentTheme,
+      copyText: candidate.copyText?.trim() || fbDay.copyText,
+      bestPostingTime: candidate.bestPostingTime?.trim() || fbDay.bestPostingTime,
+      targetKpi: candidate.targetKpi?.trim() || fbDay.targetKpi,
+      reelAngle:
+        channel === 'Instagram Reel'
+          ? candidate.reelAngle?.trim() || fbDay.reelAngle || contentTheme
+          : undefined,
+    };
+  });
+
+  return {
+    ...fallback,
+    summary: raw.summary?.trim() || fallback.summary,
+    days,
+    generatedAt: new Date().toISOString(),
+    source: 'gemini',
+  };
+}
+
+export async function generateCampaignPlan(
+  profile: BusinessProfile,
+  brandDNA: BrandDNA | null,
+  objective: CampaignObjective,
+  durationDays: CampaignDurationDays,
+  language: Language
+): Promise<GenerateCampaignPlanResult> {
+  const fallback = buildFallbackCampaignPlan(
+    profile,
+    brandDNA,
+    objective,
+    durationDays,
+    language
+  );
+
+  const result = await postGeminiWithFallback<{
+    plan?: { summary?: string; days?: Array<Partial<CampaignDayItem>> };
+  }>('/api/campaign-plan', {
+    profile,
+    brandDNA,
+    objective,
+    durationDays,
+    language,
+  });
+
+  if (!result.ok || !result.data?.plan) {
+    return {
+      plan: fallback,
+      usedFallback: true,
+      notice: CLEAN_BUSY_NOTICE,
+    };
+  }
+
+  return {
+    plan: sanitizeCampaignPlan(result.data.plan, fallback),
+    usedFallback: false,
+  };
+}
+
 

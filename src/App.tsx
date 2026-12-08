@@ -6,6 +6,7 @@ import type {
   DemoPreset,
   Language,
   TabId,
+  UgcHandoff,
 } from './types';
 import { DEMO_PRESETS } from './data/presets';
 import { generateBrandDNA } from './services/geminiService';
@@ -65,7 +66,7 @@ export default function App() {
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationNotice, setGenerationNotice] = useState<string | null>(null);
-  const [incomingReelTopic, setIncomingReelTopic] = useState<string | null>(null);
+  const [ugcHandoff, setUgcHandoff] = useState<UgcHandoff | null>(null);
 
   useEffect(() => {
     writeStorage(STORAGE_KEYS.profile, businessProfile);
@@ -88,11 +89,15 @@ export default function App() {
     setBusinessProfile(preset.profile);
     setBrandDNA(preset.initialBrandDNA);
     setGenerationNotice(null);
-    setIncomingReelTopic(null);
+    setUgcHandoff(null);
   };
 
-  const handleOpenReelWithTopic = (topicText: string) => {
-    setIncomingReelTopic(topicText);
+  const handleSendToUgcStudio = (
+    topic: string,
+    angle: string | undefined,
+    sourceLabel: string
+  ) => {
+    setUgcHandoff({ topic, angle, sourceLabel, triggerId: Date.now() });
     setActiveTab('ugc-studio');
   };
 
@@ -179,8 +184,8 @@ export default function App() {
               profile={businessProfile}
               brandDNA={brandDNA}
               language={language}
-              incomingTopic={incomingReelTopic}
-              onClearIncomingTopic={() => setIncomingReelTopic(null)}
+              ugcHandoff={ugcHandoff}
+              onClearHandoff={() => setUgcHandoff(null)}
             />
           )}
 
@@ -188,7 +193,14 @@ export default function App() {
             <CampaignPlanner
               profile={businessProfile}
               brandDNA={brandDNA}
-              onNavigateTab={setActiveTab}
+              language={language}
+              onUpdateMonthlyBudget={(nextBudget) =>
+                handleUpdateProfile({
+                  ...businessProfile,
+                  monthlyBudget: nextBudget,
+                })
+              }
+              onBuildInUgcStudio={handleSendToUgcStudio}
             />
           )}
 
@@ -198,7 +210,13 @@ export default function App() {
               brandDNA={brandDNA}
               metrics={derivedMetrics}
               onNavigateTab={setActiveTab}
-              onFixWeakHook={(weakTopic) => handleOpenReelWithTopic(weakTopic)}
+              onFixWeakHook={(weakTopic) =>
+                handleSendToUgcStudio(
+                  weakTopic,
+                  undefined,
+                  'Campaign Analytics • Weak Hook Fix'
+                )
+              }
             />
           )}
         </main>
