@@ -1,5 +1,9 @@
 # MarketLens AI — AI Marketing & Growth Command Center
 
+
+Markdown
+**Live Application:** https://your-actual-url.vercel.app
+
 **MarketLens AI** is a full-stack, hyperlocal AI Marketing & Growth Command Center built for Indian small and medium businesses (SMBs) to move from brand positioning to publish-ready 9:16 UGC Reels, multi-channel campaign execution, and ROI-driven funnel coaching in a single closed loop.
 
 ---
