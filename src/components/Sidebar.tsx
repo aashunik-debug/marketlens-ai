@@ -1,3 +1,4 @@
+import { memo, useEffect } from 'react';
 import {
   BarChart3,
   CalendarRange,
@@ -20,7 +21,7 @@ interface SidebarProps {
   onCloseMobile: () => void;
 }
 
-export function Sidebar({
+export const Sidebar = memo(function Sidebar({
   activeTab,
   onSelectTab,
   businessProfile,
@@ -32,6 +33,17 @@ export function Sidebar({
   const copy = UI_COPY[language];
   const shortCity =
     businessProfile.cityArea.split(',').pop()?.trim() || businessProfile.cityArea || 'India';
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCloseMobile();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen, onCloseMobile]);
 
   const navItems: Array<{
     id: TabId;
@@ -71,7 +83,7 @@ export function Sidebar({
             type="button"
             onClick={onCloseMobile}
             aria-label="Close navigation menu"
-            className="lg:hidden p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+            className="lg:hidden p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -91,33 +103,43 @@ export function Sidebar({
           </span>
         </div>
 
-        {/* 4 Navigation Items */}
-        <nav aria-label="Primary navigation" className="flex flex-col gap-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavClick(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-[14px] font-semibold transition-colors duration-150 cursor-pointer ${
-                  isActive
-                    ? 'bg-[#EEF2FF] text-[#4F46E5]'
-                    : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
-                }`}
-              >
-                <Icon
-                  className={`w-[18px] h-[18px] shrink-0 ${
-                    isActive ? 'text-[#4F46E5]' : 'text-[#64748B]'
+        {/* 4 Navigation Items with ARIA Tab Semantics */}
+        <nav aria-label="Primary navigation">
+          <div
+            role="tablist"
+            aria-orientation="vertical"
+            aria-label="Workspace modules"
+            className="flex flex-col gap-1"
+          >
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  id={`tab-${item.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls="main-content"
+                  onClick={() => handleNavClick(item.id)}
+                  className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left text-[14px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-1 cursor-pointer ${
+                    isActive
+                      ? 'bg-[#EEF2FF] text-[#4F46E5]'
+                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
                   }`}
-                  strokeWidth={isActive ? 2.2 : 1.9}
-                />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
+                >
+                  <Icon
+                    className={`w-[18px] h-[18px] shrink-0 ${
+                      isActive ? 'text-[#4F46E5]' : 'text-[#64748B]'
+                    }`}
+                    strokeWidth={isActive ? 2.2 : 1.9}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </nav>
       </div>
 
@@ -149,7 +171,12 @@ export function Sidebar({
 
       {/* Mobile slide-over sidebar */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation menu"
+        >
           <div
             className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-[1px]"
             onClick={onCloseMobile}
@@ -160,4 +187,4 @@ export function Sidebar({
       )}
     </>
   );
-}
+});

@@ -1,12 +1,12 @@
-export const ALLOWED_IMAGE_MIME_TYPES = [
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-] as const;
+import {
+  ALLOWED_IMAGE_MIME_TYPES as CONFIG_IMAGE_MIMES,
+  VALIDATION_LIMITS,
+} from '../constants/appConfig';
 
-export const MAX_IMAGE_FILE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
-export const MAX_UPLOADED_IMAGES = 5;
-export const MAX_TEXT_INPUT_LENGTH = 500;
+export const ALLOWED_IMAGE_MIME_TYPES = CONFIG_IMAGE_MIMES;
+export const MAX_IMAGE_FILE_SIZE_BYTES = VALIDATION_LIMITS.maxImageFileSizeBytes;
+export const MAX_UPLOADED_IMAGES = VALIDATION_LIMITS.maxUploadedImages;
+export const MAX_TEXT_INPUT_LENGTH = VALIDATION_LIMITS.maxTextInputLength;
 
 export interface ValidationResult<T = void> {
   ok: boolean;
@@ -18,6 +18,23 @@ export interface FileLike {
   name: string;
   type: string;
   size: number;
+}
+
+/**
+ * Strips `<script>`/`<style>` blocks, HTML tags, inline event attributes, and
+ * dangerous URI schemes (`javascript:`, `vbscript:`, `data:text/html`) while
+ * preserving English, Hinglish, Hindi (Devanagari), and Marathi Unicode text.
+ */
+export function stripUnsafeHtmlAndScripts(raw: string): string {
+  return String(raw ?? '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/(?:javascript|vbscript|data\s*:\s*text\/html)\s*:/gi, '')
+    .replace(/\bon[a-z]+\s*=\s*(['"]).*?\1/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -142,23 +159,24 @@ export function sanitizeCsvCell(raw: string): string {
 }
 
 /**
- * Enforces a maximum character length on user text inputs before sending requests to Gemini.
+ * Sanitizes unsafe HTML/script tags and enforces a maximum character length on user text inputs
+ * before sending requests to Gemini.
  */
 export function validateTextInputLength(
   text: string,
-  maxLength = MAX_TEXT_INPUT_LENGTH,
+  maxLength: number = MAX_TEXT_INPUT_LENGTH,
   fieldLabel = 'Input',
   required = false
 ): ValidationResult<string> {
-  const trimmed = String(text ?? '').trim();
-  if (required && trimmed.length === 0) {
+  const cleaned = stripUnsafeHtmlAndScripts(text);
+  if (required && cleaned.length === 0) {
     return { ok: false, error: `${fieldLabel} cannot be empty.` };
   }
-  if (trimmed.length > maxLength) {
+  if (cleaned.length > maxLength) {
     return {
       ok: false,
-      error: `${fieldLabel} must be ${maxLength} characters or fewer (currently ${trimmed.length}).`,
+      error: `${fieldLabel} must be ${maxLength} characters or fewer (currently ${cleaned.length}).`,
     };
   }
-  return { ok: true, value: trimmed };
+  return { ok: true, value: cleaned };
 }

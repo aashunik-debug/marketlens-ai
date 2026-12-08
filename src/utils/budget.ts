@@ -8,6 +8,7 @@ import type {
   CampaignObjective,
   CampaignPlan,
 } from '../types';
+import { VALIDATION_LIMITS } from '../constants/appConfig';
 import { formatINR, formatIndianNumber } from './analytics';
 
 export const BUDGET_BUCKET_META: Array<{
@@ -71,12 +72,18 @@ const OBJECTIVE_SMART_SPLITS: Record<CampaignObjective, BudgetSplitPercentages> 
   },
 };
 
+/**
+ * Returns the recommended initial 100%-sum budget split preset for a campaign objective.
+ */
 export function getSmartSplitForObjective(
   objective: CampaignObjective
 ): BudgetSplitPercentages {
   return { ...(OBJECTIVE_SMART_SPLITS[objective] ?? DEFAULT_SMART_SPLIT) };
 }
 
+/**
+ * Maps a Brand DNA Primary Goal label to one of the 4 structured Campaign Objectives.
+ */
 export function mapGoalToObjective(primaryGoal: string): CampaignObjective {
   const lower = (primaryGoal || '').toLowerCase();
   if (lower.includes('whatsapp') || lower.includes('order')) return 'WhatsApp Orders';
@@ -89,9 +96,15 @@ export function mapGoalToObjective(primaryGoal: string): CampaignObjective {
   return 'Weekend Footfall';
 }
 
-export function sanitizePositiveBudget(value: number, fallback = 8000): number {
+/**
+ * Clamps invalid, zero, or negative budgets to a safe positive INR fallback (min ₹500).
+ */
+export function sanitizePositiveBudget(
+  value: number,
+  fallback: number = VALIDATION_LIMITS.defaultBudgetINR
+): number {
   if (!Number.isFinite(value) || value <= 0) return fallback;
-  return Math.max(500, Math.round(value));
+  return Math.max(VALIDATION_LIMITS.minBudgetINR, Math.round(value));
 }
 
 /**
@@ -296,6 +309,10 @@ export function calculateBudgetAllocation(
   };
 }
 
+/**
+ * Generates a formatted Markdown campaign brief combining Brand DNA, budget split,
+ * and day-by-day multi-channel execution copy for download.
+ */
 export function generateCampaignBriefMarkdown(
   profile: BusinessProfile,
   brandDNA: BrandDNA | null,

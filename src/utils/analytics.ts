@@ -21,6 +21,9 @@ import {
 export const MAX_PRODUCT_IMAGES = MAX_UPLOADED_IMAGES;
 export const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_FILE_SIZE_BYTES;
 
+/**
+ * Safely divides two finite numbers, returning `0` on zero/negative denominators or non-finite inputs.
+ */
 export function safeDivide(numerator: number, denominator: number): number {
   if (
     !Number.isFinite(numerator) ||
@@ -33,6 +36,9 @@ export function safeDivide(numerator: number, denominator: number): number {
   return Number.isFinite(result) ? result : 0;
 }
 
+/**
+ * Formats a numeric amount into Indian Rupee (INR) notation with Indian lakh/crore grouping.
+ */
 export function formatINR(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
   return new Intl.NumberFormat('en-IN', {
@@ -42,28 +48,46 @@ export function formatINR(amount: number): string {
   }).format(safe);
 }
 
+/**
+ * Formats a number using standard Indian digit grouping (`en-IN`).
+ */
 export function formatIndianNumber(value: number): string {
   const safe = Number.isFinite(value) ? value : 0;
   return new Intl.NumberFormat('en-IN').format(safe);
 }
 
+/**
+ * Computes Return on Ad Spend (`revenue / spend`) rounded to 2 decimal places.
+ */
 export function calculateROAS(revenue: number, spend: number): number {
   const ratio = safeDivide(revenue, spend);
   return Number(ratio.toFixed(2));
 }
 
+/**
+ * Computes Cost Per Lead (`spend / leads`) rounded to the nearest rupee.
+ */
 export function calculateCPL(spend: number, leads: number): number {
   return Math.round(safeDivide(spend, leads));
 }
 
+/**
+ * Computes Click-Through Rate percentage (`clicks / impressions * 100`) rounded to 1 decimal place.
+ */
 export function calculateCTR(clicks: number, impressions: number): number {
   return Number((safeDivide(clicks, impressions) * 100).toFixed(1));
 }
 
+/**
+ * Computes Click-to-Order Conversion Rate percentage (`orders / clicks * 100`) rounded to 1 decimal place.
+ */
 export function calculateConversionRate(orders: number, clicks: number): number {
   return Number((safeDivide(orders, clicks) * 100).toFixed(1));
 }
 
+/**
+ * Aggregates campaign result rows into deterministic KPI totals, ratios, and bottleneck stage.
+ */
 export function computeAnalyticsSummary(
   rows: CampaignResultRow[]
 ): AnalyticsKpiSummary {
@@ -167,6 +191,10 @@ export function computeAnalyticsSummary(
   };
 }
 
+/**
+ * Builds the 4-stage conversion funnel series (Impressions → Link Clicks → WA Leads → Orders)
+ * with stage-to-stage drop-off percentages for Recharts visualization.
+ */
 export function computeFunnelStages(
   summary: AnalyticsKpiSummary
 ): FunnelStageDatum[] {
@@ -307,6 +335,10 @@ function summarizeHookVariant(
   };
 }
 
+/**
+ * Compares Hook A vs Hook B across weighted 3-sec retention, CTR, ROAS, and CPL,
+ * deterministically identifying the winning and weak hook variants.
+ */
 export function computeHookComparison(
   rows: CampaignResultRow[]
 ): HookComparisonSummary {
@@ -365,6 +397,9 @@ function formatShortDateLabel(rawDate: string): string {
   return rawDate;
 }
 
+/**
+ * Aggregates campaign spend, revenue, leads, orders, and ROAS chronologically by date.
+ */
 export function computeDailySpendRevenue(
   rows: CampaignResultRow[]
 ): DailySpendRevenuePoint[] {
@@ -696,6 +731,10 @@ const FRIENDLY_HEADER_NAMES: Record<keyof typeof HEADER_ALIASES, string> = {
   revenue: 'Revenue',
 };
 
+/**
+ * Parses and strictly validates a campaign CSV string, enforcing required headers,
+ * non-negative numeric fields, and formula-injection sanitization.
+ */
 export function parseCampaignCsv(csvText: string): CsvParseResult {
   const normalized = (csvText || '').replace(/^\uFEFF/, '').trim();
   if (!normalized) {

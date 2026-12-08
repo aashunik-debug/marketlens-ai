@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -56,6 +56,7 @@ import {
   buildInitialGrowthDiagnostics,
   generateGrowthDiagnostics,
 } from '../services/geminiService';
+import { createAnalyticsToUgcHandoff } from '../utils/workflow';
 
 interface CampaignAnalyticsProps {
   profile: BusinessProfile;
@@ -76,7 +77,7 @@ function getTodayIsoDate(): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-export function CampaignAnalytics({
+export const CampaignAnalytics = memo(function CampaignAnalytics({
   profile,
   brandDNA,
   language,
@@ -108,6 +109,18 @@ export function CampaignAnalytics({
   const [manualFormError, setManualFormError] = useState<string | null>(null);
 
   const csvInputRef = useRef<HTMLInputElement>(null);
+
+  // Close Quick-Add manual entry form on Escape key
+  useEffect(() => {
+    if (!showManualForm) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowManualForm(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showManualForm]);
 
   // Deterministic analytics calculations strictly via src/utils/analytics.ts
   const summary = useMemo(() => computeAnalyticsSummary(rows), [rows]);
@@ -353,11 +366,8 @@ export function CampaignAnalytics({
   };
 
   const handleFixWeakHook = () => {
-    onSendToUgcStudio(
-      diagnostics.weakHookBrief,
-      diagnostics.weakHookAngle,
-      'Campaign Analytics • AI Coach'
-    );
+    const handoff = createAnalyticsToUgcHandoff(diagnostics);
+    onSendToUgcStudio(handoff.topic, handoff.angle, handoff.sourceLabel);
   };
 
   // Grouped chart data for Hook A vs Hook B Comparison (3-Sec Retention % & CTR %)
@@ -1270,7 +1280,10 @@ export function CampaignAnalytics({
       </section>
 
       {/* 4. Bottom Card — "AI Growth Diagnostics" Panel */}
-      <article className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl p-6 flex flex-col gap-5">
+      <article
+        aria-busy={isRunningDiagnostics}
+        className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl p-6 flex flex-col gap-5"
+      >
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-xl bg-[#FFFBEB] text-[#92400E] flex items-center justify-center shrink-0">
@@ -1416,4 +1429,4 @@ export function CampaignAnalytics({
       </article>
     </div>
   );
-}
+});

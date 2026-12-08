@@ -6,12 +6,13 @@ import type {
   UgcScene,
   VisualTheme,
 } from '../types';
+import { REEL_SPEC } from '../constants/appConfig';
 import { normalizeHex } from './analytics';
 
-export const REEL_WIDTH = 540;
-export const REEL_HEIGHT = 960;
-export const REEL_FPS = 30;
-export const SAFE_MARGIN_X = 48;
+export const REEL_WIDTH = REEL_SPEC.width;
+export const REEL_HEIGHT = REEL_SPEC.height;
+export const REEL_FPS = REEL_SPEC.fps;
+export const SAFE_MARGIN_X = REEL_SPEC.safeMarginX;
 
 export interface ReelRenderConfig {
   profile: BusinessProfile;
@@ -25,6 +26,221 @@ export interface ReelRenderConfig {
   variantLabel?: string;
 }
 
+export interface SmartFitBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+}
+
+export interface SmartFitLayoutResult {
+  strategy: 'cover' | 'fit-blur';
+  naturalRatio: number;
+  backdrop: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    zoom: number;
+  };
+  foreground: SmartFitBox | null;
+}
+
+/**
+ * Clamps a reel duration in seconds to safe rendering boundaries (5s–60s),
+ * defaulting cleanly to 15s when given NaN, Infinity, or non-positive values.
+ */
+export function clampReelDuration(durationSec: number): number {
+  if (!Number.isFinite(durationSec) || durationSec <= 0) {
+    return 15;
+  }
+  return Math.max(
+    REEL_SPEC.minDurationSec,
+    Math.min(REEL_SPEC.maxDurationSec, Math.round(durationSec))
+  );
+}
+
+/**
+ * Pure proportional cover-box geometry calculator guaranteeing the drawn
+ * width/height ratio strictly matches `naturalWidth / naturalHeight`.
+ */
+export function computeProportionalCoverRect(
+  naturalWidth: number,
+  naturalHeight: number,
+  canvasW: number,
+  canvasH: number,
+  zoom: number,
+  panXOffset = 0,
+  panYOffset = 0
+): { x: number; y: number; width: number; height: number } {
+  const natW = Math.max(1, naturalWidth);
+  const natH = Math.max(1, naturalHeight);
+  const imgRatio = natW / natH;
+  const canvasRatio = canvasW / canvasH;
+
+  let drawW = canvasW;
+  let drawH = canvasH;
+  if (imgRatio > canvasRatio) {
+    drawH = canvasH;
+    drawW = canvasH * imgRatio;
+  } else {
+    drawW = canvasW;
+    drawH = canvasW / imgRatio;
+  }
+
+  const scaledW = drawW * zoom;
+  const scaledH = drawH * zoom;
+  return {
+    x: (canvasW - scaledW) / 2 + panXOffset,
+    y: (canvasH - scaledH) / 2 + panYOffset,
+    width: scaledW,
+    height: scaledH,
+  };
+}
+
+/**
+ * Pure 9:16 Smart Fit layout calculator shared identically across live Canvas preview,
+ * MediaRecorder WebM export, and deterministic Node unit tests.
+ * Never distorts an image's natural aspect ratio regardless of landscape, portrait, or square input.
+ */
+export function computeSmartFitLayout(
+  naturalWidth: number,
+  naturalHeight: number,
+  canvasW: number,
+  canvasH: number,
+  mode: ImageFramingMode,
+  zoomProgress: number
+): SmartFitLayoutResult {
+  const natW = Math.max(1, naturalWidth);
+  const natH = Math.max(1, naturalHeight);
+  const naturalRatio = natW / natH;
+  const clampedZoomProgress = Math.min(1, Math.max(0, zoomProgress));
+
+  const shouldUseFitBlur =
+    mode === 'fit-blur' || (mode === 'auto' && naturalRatio > 1.05);
+
+  if (!shouldUseFitBlur) {
+    const zoom = 1.02 + clampedZoomProgress * 0.09;
+    const panX = (clampedZoomProgress - 0.5) * 18;
+    const panY = (clampedZoomProgress - 0.5) * 14;
+    const coverRect = computeProportionalCoverRect(
+      natW,
+      natH,
+      canvasW,
+      canvasH,
+      zoom,
+      panX,
+      panY
+    );
+    return {
+      strategy: 'cover',
+      naturalRatio,
+      backdrop: { ...coverRect, zoom },
+      foreground: null,
+    };
+  }
+
+  const backdropRect = computeProportionalCoverRect(
+    natW,
+    natH,
+    canvasW,
+    canvasH,
+    1.14,
+    0,
+    0
+  );
+
+  const sidePad = 24;
+  const maxBoxW = Math.max(1, canvasW - sidePad * 2);
+  const maxBoxH = Math.max(1, canvasH * 0.54);
+  const containScale = Math.min(maxBoxW / natW, maxBoxH / natH);
+  const gentleZoom = 1 + clampedZoomProgress * 0.03;
+
+  const fgW = Math.min(maxBoxW, natW * containScale * gentleZoom);
+  const fgH = (fgW / natW) * natH;
+  const fgX = (canvasW - fgW) / 2;
+  const fgY = Math.max(122, canvasH * 0.45 - fgH / 2);
+
+  return {
+    strategy: 'fit-blur',
+    naturalRatio,
+    backdrop: { ...backdropRect, zoom: 1.14 },
+    foreground: {
+      x: fgX,
+      y: fgY,
+      width: fgW,
+      height: fgH,
+      radius: 18,
+    },
+  };
+}
+
+/**
+ * Pure line-wrapping engine enforcing strict maximum width (e.g. 9:16 48px safe margins),
+ * breaking oversized unbroken words cleanly, and clamping to `maxLines` with an ellipsis.
+ */
+export function wrapCaptionLinesPure(
+  text: string,
+  maxWidth: number,
+  measureWidth: (sample: string) => number,
+  maxLines = 4
+): { lines: string[]; truncated: boolean } {
+  const safeMaxW = Math.max(1, maxWidth);
+  const safeMaxLines = Math.max(1, Math.floor(maxLines));
+  const rawWords = (text || '').trim().split(/\s+/).filter(Boolean);
+  if (rawWords.length === 0) return { lines: [], truncated: false };
+
+  const tokens: string[] = [];
+  for (const word of rawWords) {
+    if (measureWidth(word) <= safeMaxW) {
+      tokens.push(word);
+    } else {
+      let currentChunk = '';
+      for (const ch of word) {
+        if (currentChunk && measureWidth(currentChunk + ch) > safeMaxW) {
+          tokens.push(currentChunk);
+          currentChunk = ch;
+        } else {
+          currentChunk += ch;
+        }
+      }
+      if (currentChunk) tokens.push(currentChunk);
+    }
+  }
+
+  const lines: string[] = [];
+  let current = tokens[0];
+
+  for (let i = 1; i < tokens.length; i++) {
+    const candidate = `${current} ${tokens[i]}`;
+    if (measureWidth(candidate) <= safeMaxW) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = tokens[i];
+      if (lines.length >= safeMaxLines - 1) {
+        const rest = [current, ...tokens.slice(i + 1)].join(' ');
+        if (measureWidth(rest) <= safeMaxW) {
+          lines.push(rest);
+          return { lines, truncated: false };
+        }
+        let trimmed = rest;
+        while (trimmed.length > 2 && measureWidth(`${trimmed}…`) > safeMaxW) {
+          trimmed = trimmed.slice(0, -1).trimEnd();
+        }
+        lines.push(`${trimmed}…`);
+        return { lines, truncated: true };
+      }
+    }
+  }
+  lines.push(current);
+  return { lines, truncated: false };
+}
+
+/**
+ * Detects the best supported browser WebM MediaRecorder MIME codec (`vp9` → `vp8` → `webm`).
+ */
 export function detectSupportedWebMMimeType(): string | null {
   if (typeof window === 'undefined' || typeof MediaRecorder === 'undefined') {
     return null;
@@ -45,6 +261,9 @@ export function detectSupportedWebMMimeType(): string | null {
   return null;
 }
 
+/**
+ * Preloads an array of product image Data URLs into `HTMLImageElement` instances for Canvas drawing.
+ */
 export async function preloadReelImages(
   dataUrls: string[]
 ): Promise<Array<HTMLImageElement | null>> {
@@ -93,67 +312,18 @@ function roundRectPath(
   ctx.closePath();
 }
 
-function breakLongWord(
-  ctx: CanvasRenderingContext2D,
-  word: string,
-  maxWidth: number
-): string[] {
-  if (ctx.measureText(word).width <= maxWidth) return [word];
-  const chunks: string[] = [];
-  let current = '';
-  for (const ch of word) {
-    if (current && ctx.measureText(current + ch).width > maxWidth) {
-      chunks.push(current);
-      current = ch;
-    } else {
-      current += ch;
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks;
-}
-
 function wrapLinesStrict(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
   maxLines = 4
 ): { lines: string[]; truncated: boolean } {
-  const rawWords = (text || '').trim().split(/\s+/).filter(Boolean);
-  if (rawWords.length === 0) return { lines: [], truncated: false };
-
-  const tokens: string[] = [];
-  for (const w of rawWords) {
-    tokens.push(...breakLongWord(ctx, w, maxWidth));
-  }
-
-  const lines: string[] = [];
-  let current = tokens[0];
-
-  for (let i = 1; i < tokens.length; i++) {
-    const candidate = `${current} ${tokens[i]}`;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate;
-    } else {
-      lines.push(current);
-      current = tokens[i];
-      if (lines.length >= maxLines - 1) {
-        const rest = [current, ...tokens.slice(i + 1)].join(' ');
-        if (ctx.measureText(rest).width <= maxWidth) {
-          lines.push(rest);
-          return { lines, truncated: false };
-        }
-        let trimmed = rest;
-        while (trimmed.length > 2 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
-          trimmed = trimmed.slice(0, -1).trimEnd();
-        }
-        lines.push(`${trimmed}…`);
-        return { lines, truncated: true };
-      }
-    }
-  }
-  lines.push(current);
-  return { lines, truncated: false };
+  return wrapCaptionLinesPure(
+    text,
+    maxWidth,
+    (sample) => ctx.measureText(sample).width,
+    maxLines
+  );
 }
 
 function fitWrappedText(
@@ -200,38 +370,6 @@ function fitSingleLineText(
   return `${trimmed}…`;
 }
 
-function drawCoverProportional(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  canvasW: number,
-  canvasH: number,
-  zoom: number,
-  panXOffset = 0,
-  panYOffset = 0
-) {
-  const natW = Math.max(1, img.naturalWidth);
-  const natH = Math.max(1, img.naturalHeight);
-  const imgRatio = natW / natH;
-  const canvasRatio = canvasW / canvasH;
-
-  let drawW = canvasW;
-  let drawH = canvasH;
-  if (imgRatio > canvasRatio) {
-    drawH = canvasH;
-    drawW = canvasH * imgRatio;
-  } else {
-    drawW = canvasW;
-    drawH = canvasW / imgRatio;
-  }
-
-  const scaledW = drawW * zoom;
-  const scaledH = drawH * zoom;
-  const dx = (canvasW - scaledW) / 2 + panXOffset;
-  const dy = (canvasH - scaledH) / 2 + panYOffset;
-
-  ctx.drawImage(img, 0, 0, natW, natH, dx, dy, scaledW, scaledH);
-}
-
 /**
  * Shared 9:16 aspect-ratio-preserving image drawer used identically by BOTH
  * the live preview canvas and the MediaRecorder export pipeline (Variant A & B).
@@ -246,49 +384,38 @@ export function drawImageIn9x16(
 ) {
   const natW = Math.max(1, img.naturalWidth);
   const natH = Math.max(1, img.naturalHeight);
-  const imgRatio = natW / natH;
-  const clampedZoomProgress = Math.min(1, Math.max(0, zoomProgress));
+  const layout = computeSmartFitLayout(
+    natW,
+    natH,
+    canvasW,
+    canvasH,
+    mode,
+    zoomProgress
+  );
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
-  const shouldUseFitBlur =
-    mode === 'fit-blur' || (mode === 'auto' && imgRatio > 1.05);
-
-  if (!shouldUseFitBlur) {
-    // Portrait / near-square in Auto Smart Fit, or explicit Fill Frame -> proportional center-crop cover + gentle Ken Burns
-    const zoom = 1.02 + clampedZoomProgress * 0.09;
-    const panX = (clampedZoomProgress - 0.5) * 18;
-    const panY = (clampedZoomProgress - 0.5) * 14;
+  if (layout.strategy === 'cover' || !layout.foreground) {
+    const { x, y, width, height } = layout.backdrop;
     ctx.save();
-    drawCoverProportional(ctx, img, canvasW, canvasH, zoom, panX, panY);
+    ctx.drawImage(img, 0, 0, natW, natH, x, y, width, height);
     ctx.restore();
     return;
   }
 
   // Fit + Blur (or Landscape/Wide in Auto Smart Fit):
-  // 1) Full-bleed blurred + dimmed cover backdrop (overscaled slightly to hide blur edge bleed)
+  // 1) Full-bleed blurred + dimmed cover backdrop
+  const { x: bgX, y: bgY, width: bgW, height: bgH } = layout.backdrop;
   ctx.save();
   ctx.filter = 'blur(24px) brightness(0.55)';
-  drawCoverProportional(ctx, img, canvasW, canvasH, 1.14, 0, 0);
+  ctx.drawImage(img, 0, 0, natW, natH, bgX, bgY, bgW, bgH);
   ctx.filter = 'none';
   ctx.restore();
 
   // 2) Full uncropped foreground image centered with 24px side padding, subtle rounded corners, and soft drop shadow
-  const sidePad = 24;
-  const maxBoxW = canvasW - sidePad * 2;
-  const maxBoxH = canvasH * 0.54;
-  const containScale = Math.min(maxBoxW / natW, maxBoxH / natH);
-  const gentleZoom = 1 + clampedZoomProgress * 0.03;
+  const { x: fgX, y: fgY, width: fgW, height: fgH, radius } = layout.foreground;
 
-  const fgW = Math.min(maxBoxW, natW * containScale * gentleZoom);
-  const fgH = (fgW / natW) * natH;
-  const fgX = (canvasW - fgW) / 2;
-  // Center cleanly in the upper-middle visual window above caption overlays
-  const fgY = Math.max(122, (canvasH * 0.45) - fgH / 2);
-  const radius = 18;
-
-  // Soft drop shadow behind rounded foreground card
   ctx.save();
   ctx.shadowColor = 'rgba(15, 23, 42, 0.48)';
   ctx.shadowBlur = 28;
@@ -299,7 +426,6 @@ export function drawImageIn9x16(
   ctx.fill();
   ctx.restore();
 
-  // Clipped uncropped foreground image
   ctx.save();
   roundRectPath(ctx, fgX, fgY, fgW, fgH, radius);
   ctx.clip();
@@ -308,7 +434,6 @@ export function drawImageIn9x16(
   ctx.drawImage(img, 0, 0, natW, natH, fgX, fgY, fgW, fgH);
   ctx.restore();
 
-  // Crisp 1.5px translucent border highlight
   ctx.save();
   roundRectPath(ctx, fgX, fgY, fgW, fgH, radius);
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
@@ -397,6 +522,9 @@ function drawBrandedFallbackBackdrop(
   ctx.restore();
 }
 
+/**
+ * Renders a single 540×960 (9:16) UGC Reel frame at timestamp `timeSec` onto a 2D canvas context.
+ */
 export function drawReelFrame(
   ctx: CanvasRenderingContext2D,
   timeSec: number,
@@ -406,7 +534,7 @@ export function drawReelFrame(
   const w = REEL_WIDTH;
   const h = REEL_HEIGHT;
   const safeW = w - SAFE_MARGIN_X * 2; // 444px horizontal safe zone
-  const totalSec = Math.max(5, config.durationSec);
+  const totalSec = clampReelDuration(config.durationSec);
   const clampedTime = Math.min(Math.max(0, timeSec), totalSec);
   const colors = getPaletteColors(config.brandDNA);
   const [primaryHex, secondaryHex, accentHex] = colors;
@@ -801,6 +929,10 @@ export function drawReelFrame(
   }
 }
 
+/**
+ * Encodes a complete 9:16 UGC Reel directly in the browser using HTML5 Canvas + MediaRecorder
+ * and returns a downloadable `.webm` object URL artifact.
+ */
 export async function renderReelToWebM(
   config: ReelRenderConfig,
   onProgress: (percent: number) => void

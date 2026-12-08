@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -45,6 +45,7 @@ import {
 } from '../utils/budget';
 import { formatINR, formatIndianNumber } from '../utils/analytics';
 import { validatePositiveBudget } from '../utils/validation';
+import { createPlannerToUgcHandoff } from '../utils/workflow';
 
 interface CampaignPlannerProps {
   profile: BusinessProfile;
@@ -101,7 +102,7 @@ function getChannelBadgeStyle(channel: CampaignChannel): {
   }
 }
 
-export function CampaignPlanner({
+export const CampaignPlanner = memo(function CampaignPlanner({
   profile,
   brandDNA,
   language,
@@ -250,12 +251,8 @@ export function CampaignPlanner({
   };
 
   const handleBuildReel = (day: CampaignDayItem) => {
-    const cleanAngle = day.reelAngle?.trim() || undefined;
-    const summaryText =
-      cleanAngle || day.copyText.replace(/\s+/g, ' ').trim().slice(0, 80);
-    const topicText = `${day.contentTheme}: ${summaryText}`;
-    const sourceLabel = `Campaign Planner • Day ${day.dayNumber}`;
-    onBuildInUgcStudio(topicText, cleanAngle, sourceLabel);
+    const handoff = createPlannerToUgcHandoff(day);
+    onBuildInUgcStudio(handoff.topic, handoff.angle, handoff.sourceLabel);
   };
 
   const handleExportMarkdown = () => {
@@ -438,7 +435,10 @@ export function CampaignPlanner({
       {/* Main 2-Column Workspace: Schedule (Left 8 cols) + Budget Allocator (Right 4 cols) */}
       <div className="grid grid-cols-12 gap-6 items-start">
         {/* 2. Day-by-Day Multi-Channel Campaign Schedule */}
-        <section className="col-span-12 xl:col-span-8 flex flex-col gap-4">
+        <section
+          aria-busy={isGenerating}
+          className="col-span-12 xl:col-span-8 flex flex-col gap-4"
+        >
           {/* Channel Filter Pills */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
@@ -763,4 +763,4 @@ export function CampaignPlanner({
       </div>
     </div>
   );
-}
+});

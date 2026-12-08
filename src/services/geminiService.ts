@@ -24,6 +24,13 @@ import type {
   UgcScriptStyle,
 } from '../types';
 import { DEMO_PRESETS } from '../data/presets';
+import {
+  CLEAN_BUSY_NOTICE,
+  GEMINI_CACHE_MAX_ENTRIES,
+  GEMINI_CACHE_TTL_MS,
+  GEMINI_FALLBACK_MODELS,
+  GEMINI_RETRY_DELAY_MS,
+} from '../constants/appConfig';
 import { formatINR, normalizeHex } from '../utils/analytics';
 
 function buildFallbackBrandDNA(profile: BusinessProfile, language: Language): BrandDNA {
@@ -251,14 +258,94 @@ function sanitizeBrandDNA(raw: Partial<BrandDNA>, fallback: BrandDNA, language: 
   };
 }
 
-const GEMINI_FALLBACK_MODELS = [
-  'gemini-4-hydrogen',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite',
-] as const;
+interface GeminiCacheEntry<T = unknown> {
+  data: T;
+  expiresAt: number;
+}
 
-const CLEAN_BUSY_NOTICE =
-  'Live AI servers are busy — loaded smart offline strategy';
+const geminiResponseCache = new Map<string, GeminiCacheEntry>();
+const geminiInFlightRequests = new Map<
+  string,
+  Promise<{ ok: true; data: unknown } | { ok: false }>
+>();
+
+/**
+ * Clears the in-memory Gemini response cache and in-flight deduplication map.
+ * Exported primarily for deterministic unit testing and manual cache resets.
+ */
+export function clearGeminiCache(): void {
+  geminiResponseCache.clear();
+  geminiInFlightRequests.clear();
+}
+
+/**
+ * Returns the current number of cached Gemini responses (for observability and testing).
+ */
+export function getGeminiCacheSize(): number {
+  return geminiResponseCache.size;
+}
+
+function buildDeterministicCacheKey(
+  endpoint: string,
+  payload: Record<string, unknown>
+): string {
+  const canonicalize = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+      return value.map((item) => canonicalize(item));
+    }
+    if (value && typeof value === 'object') {
+      const record = value as Record<string, unknown>;
+      const sorted: Record<string, unknown> = {};
+      for (const key of Object.keys(record).sort()) {
+        // Avoid bloating cache keys with full base64 image dataUrls; keep lightweight signature
+        if (key === 'productImages' && Array.isArray(record[key])) {
+          sorted[key] = (record[key] as Array<{ id?: string; name?: string; sizeKB?: number }>).map(
+            (img) => `${img.id ?? ''}:${img.name ?? ''}:${img.sizeKB ?? 0}`
+          );
+        } else {
+          sorted[key] = canonicalize(record[key]);
+        }
+      }
+      return sorted;
+    }
+    return value;
+  };
+  return `${endpoint}::${JSON.stringify(canonicalize(payload))}`;
+}
+
+function readGeminiCache<T>(key: string): T | null {
+  const entry = geminiResponseCache.get(key);
+  if (!entry) return null;
+  if (Date.now() >= entry.expiresAt) {
+    geminiResponseCache.delete(key);
+    return null;
+  }
+  // Refresh LRU insertion order on cache hit
+  geminiResponseCache.delete(key);
+  geminiResponseCache.set(key, entry);
+  return entry.data as T;
+}
+
+function writeGeminiCache<T>(key: string, data: T): void {
+  const now = Date.now();
+  // Purge expired entries first
+  for (const [k, v] of geminiResponseCache.entries()) {
+    if (now >= v.expiresAt) {
+      geminiResponseCache.delete(k);
+    }
+  }
+  // Evict oldest entry (FIFO/LRU) when at max capacity
+  if (geminiResponseCache.size >= GEMINI_CACHE_MAX_ENTRIES && !geminiResponseCache.has(key)) {
+    const oldestKey = geminiResponseCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      geminiResponseCache.delete(oldestKey);
+    }
+  }
+  geminiResponseCache.set(key, {
+    data,
+    expiresAt: now + GEMINI_CACHE_TTL_MS,
+  });
+}
 
 function waitMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -269,6 +356,7 @@ function isRetryableStatus(status: number, bodyText: string): boolean {
   return (
     status === 503 ||
     status === 429 ||
+    status === 404 ||
     upper.includes('UNAVAILABLE') ||
     upper.includes('OVERLOADED') ||
     upper.includes('RESOURCE_EXHAUSTED')
@@ -279,41 +367,68 @@ async function postGeminiWithFallback<T>(
   endpoint: string,
   payload: Record<string, unknown>
 ): Promise<{ ok: true; data: T } | { ok: false }> {
-  for (let i = 0; i < GEMINI_FALLBACK_MODELS.length; i++) {
-    const preferredModel = GEMINI_FALLBACK_MODELS[i];
-    try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ ...payload, preferredModel }),
-      });
-
-      if (response.ok) {
-        const data = (await response.json()) as T;
-        return { ok: true, data };
-      }
-
-      const errText = await response.text().catch(() => '');
-      const hasMore = i < GEMINI_FALLBACK_MODELS.length - 1;
-      if (hasMore && isRetryableStatus(response.status, errText)) {
-        await waitMs(600);
-        continue;
-      }
-      return { ok: false };
-    } catch {
-      const hasMore = i < GEMINI_FALLBACK_MODELS.length - 1;
-      if (hasMore) {
-        await waitMs(600);
-        continue;
-      }
-      return { ok: false };
-    }
+  const cacheKey = buildDeterministicCacheKey(endpoint, payload);
+  const cached = readGeminiCache<T>(cacheKey);
+  if (cached !== null) {
+    return { ok: true, data: cached };
   }
-  return { ok: false };
+
+  const inFlight = geminiInFlightRequests.get(cacheKey);
+  if (inFlight) {
+    return (await inFlight) as { ok: true; data: T } | { ok: false };
+  }
+
+  const requestPromise = (async (): Promise<
+    { ok: true; data: unknown } | { ok: false }
+  > => {
+    for (let i = 0; i < GEMINI_FALLBACK_MODELS.length; i++) {
+      const preferredModel = GEMINI_FALLBACK_MODELS[i];
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ ...payload, preferredModel }),
+        });
+
+        if (response.ok) {
+          const data = (await response.json()) as T;
+          writeGeminiCache(cacheKey, data);
+          return { ok: true, data };
+        }
+
+        const errText = await response.text().catch(() => '');
+        const hasMore = i < GEMINI_FALLBACK_MODELS.length - 1;
+        if (hasMore && isRetryableStatus(response.status, errText)) {
+          await waitMs(GEMINI_RETRY_DELAY_MS);
+          continue;
+        }
+        return { ok: false };
+      } catch {
+        const hasMore = i < GEMINI_FALLBACK_MODELS.length - 1;
+        if (hasMore) {
+          await waitMs(GEMINI_RETRY_DELAY_MS);
+          continue;
+        }
+        return { ok: false };
+      }
+    }
+    return { ok: false };
+  })();
+
+  geminiInFlightRequests.set(cacheKey, requestPromise);
+  try {
+    return (await requestPromise) as { ok: true; data: T } | { ok: false };
+  } finally {
+    geminiInFlightRequests.delete(cacheKey);
+  }
 }
 
+/**
+ * Generates a structured Brand DNA blueprint for the active Indian SMB profile
+ * using the 3-model Gemini fallback chain with TTL caching and offline fallback.
+ */
 export async function generateBrandDNA(
   profile: BusinessProfile,
   language: Language
@@ -647,6 +762,10 @@ function buildFallbackUgcCreative(
   };
 }
 
+/**
+ * Builds an immediate deterministic UGC Reel creative pack for instant preview
+ * before calling the Gemini API.
+ */
 export function buildInitialUgcCreative(
   profile: BusinessProfile,
   brandDNA: BrandDNA | null,
@@ -748,6 +867,10 @@ function sanitizeUgcCreative(
   };
 }
 
+/**
+ * Generates 3 scored hooks and 2 timed 9:16 UGC Reel scripts via Gemini
+ * with 3-model fallback, TTL caching, and localized offline fallback.
+ */
 export async function generateUgcCreative(
   profile: BusinessProfile,
   brandDNA: BrandDNA | null,
@@ -1140,6 +1263,9 @@ function buildFallbackCampaignPlan(
   };
 }
 
+/**
+ * Builds an immediate deterministic multi-channel campaign schedule for instant workspace rendering.
+ */
 export function buildInitialCampaignPlan(
   profile: BusinessProfile,
   brandDNA: BrandDNA | null,
@@ -1184,6 +1310,10 @@ function sanitizeCampaignPlan(
   };
 }
 
+/**
+ * Generates a 7-day or 14-day hyperlocal multi-channel campaign plan via Gemini
+ * with 3-model fallback, TTL caching, and localized offline fallback.
+ */
 export async function generateCampaignPlan(
   profile: BusinessProfile,
   brandDNA: BrandDNA | null,
@@ -1354,6 +1484,10 @@ function buildFallbackGrowthDiagnostics(
   };
 }
 
+/**
+ * Builds deterministic initial AI Growth Diagnostics from verified campaign KPIs
+ * so Tab 4 renders actionable recommendations immediately on load.
+ */
 export function buildInitialGrowthDiagnostics(
   profile: BusinessProfile,
   brandDNA: BrandDNA | null,
@@ -1408,6 +1542,10 @@ function sanitizeGrowthDiagnostics(
   };
 }
 
+/**
+ * Generates Gemini-powered ROI growth diagnostics and a weak-hook replacement brief
+ * anchored strictly to deterministic campaign metrics.
+ */
 export async function generateGrowthDiagnostics(
   profile: BusinessProfile,
   brandDNA: BrandDNA | null,

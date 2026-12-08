@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -94,7 +94,7 @@ function triggerDownload(url: string, fileName: string) {
   document.body.removeChild(link);
 }
 
-export function UgcReelStudio({
+export const UgcReelStudio = memo(function UgcReelStudio({
   profile,
   brandDNA,
   language,
@@ -582,7 +582,10 @@ export function UgcReelStudio({
         </div>
 
         {/* Step 1: Creative Strategy Generation Card */}
-        <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl p-6 flex flex-col gap-4">
+        <div
+          aria-busy={isGenerating}
+          className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl p-6 flex flex-col gap-4"
+        >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-[16px] font-semibold text-[#0F172A] tracking-[-0.1px]">
@@ -1370,4 +1373,4 @@ export function UgcReelStudio({
       />
     </div>
   );
-}
+});

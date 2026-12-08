@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
 import type {
   BrandDNA,
   BusinessProfile,
@@ -7,38 +7,63 @@ import type {
   TabId,
   UgcHandoff,
 } from './types';
-import { DEMO_PRESETS } from './data/presets';
+import { DEMO_PRESETS, UI_COPY } from './data/presets';
+import { STORAGE_DEBOUNCE_MS, STORAGE_KEYS } from './constants/appConfig';
 import { generateBrandDNA } from './services/geminiService';
+import { useDebouncedEffect } from './hooks/useDebouncedEffect';
+import {
+  buildPresetWorkspaceState,
+  readLocalStorageSafe,
+  writeLocalStorageSafe,
+} from './utils/workflow';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
-import { BrandDnaHub } from './components/BrandDnaHub';
-import { UgcReelStudio } from './components/UgcReelStudio';
-import { CampaignPlanner } from './components/CampaignPlanner';
-import { CampaignAnalytics } from './components/CampaignAnalytics';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
-const STORAGE_KEYS = {
-  profile: 'marketlens_ai_business_profile_v1',
-  brandDNA: 'marketlens_ai_brand_dna_v1',
-  language: 'marketlens_ai_language_v1',
-  presetId: 'marketlens_ai_preset_id_v1',
-};
+const BrandDnaHub = lazy(() =>
+  import('./components/BrandDnaHub').then((m) => ({ default: m.BrandDnaHub }))
+);
+const UgcReelStudio = lazy(() =>
+  import('./components/UgcReelStudio').then((m) => ({ default: m.UgcReelStudio }))
+);
+const CampaignPlanner = lazy(() =>
+  import('./components/CampaignPlanner').then((m) => ({ default: m.CampaignPlanner }))
+);
+const CampaignAnalytics = lazy(() =>
+  import('./components/CampaignAnalytics').then((m) => ({
+    default: m.CampaignAnalytics,
+  }))
+);
 
-function readStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeStorage<T>(key: string, value: T): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Ignore storage quota errors gracefully
-  }
+function WorkspaceLoadingSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading workspace module"
+      className="grid grid-cols-12 gap-6 animate-pulse"
+    >
+      <div className="col-span-12 lg:col-span-5 bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl p-6 flex flex-col gap-4">
+        <div className="h-5 w-44 bg-[#E2E8F0] rounded-md" />
+        <div className="h-3.5 w-3/4 bg-[#F1F5F9] rounded-md" />
+        <div className="h-10 w-full bg-[#F1F5F9] rounded-lg mt-2" />
+        <div className="h-10 w-full bg-[#F1F5F9] rounded-lg" />
+        <div className="h-24 w-full bg-[#F1F5F9] rounded-xl" />
+        <div className="h-11 w-full bg-[#EEF2FF] rounded-xl mt-2" />
+      </div>
+      <div className="col-span-12 lg:col-span-7 flex flex-col gap-5">
+        <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl p-6 flex flex-col gap-3">
+          <div className="h-5 w-52 bg-[#E2E8F0] rounded-md" />
+          <div className="h-3.5 w-2/3 bg-[#F1F5F9] rounded-md" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="h-36 bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl p-5" />
+          <div className="h-36 bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl p-5" />
+        </div>
+        <div className="h-44 bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl p-5" />
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
@@ -48,59 +73,83 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [language, setLanguage] = useState<Language>(() =>
-    readStorage<Language>(STORAGE_KEYS.language, 'en')
+    readLocalStorageSafe<Language>(STORAGE_KEYS.language, 'en')
   );
 
   const [activePresetId, setActivePresetId] = useState<string | null>(() =>
-    readStorage<string | null>(STORAGE_KEYS.presetId, defaultPreset.id)
+    readLocalStorageSafe<string | null>(STORAGE_KEYS.presetId, defaultPreset.id)
   );
 
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile>(() =>
-    readStorage<BusinessProfile>(STORAGE_KEYS.profile, defaultPreset.profile)
+    readLocalStorageSafe<BusinessProfile>(STORAGE_KEYS.profile, defaultPreset.profile)
   );
 
   const [brandDNA, setBrandDNA] = useState<BrandDNA | null>(() =>
-    readStorage<BrandDNA | null>(STORAGE_KEYS.brandDNA, defaultPreset.initialBrandDNA)
+    readLocalStorageSafe<BrandDNA | null>(
+      STORAGE_KEYS.brandDNA,
+      defaultPreset.initialBrandDNA
+    )
   );
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationNotice, setGenerationNotice] = useState<string | null>(null);
   const [ugcHandoff, setUgcHandoff] = useState<UgcHandoff | null>(null);
 
-  useEffect(() => {
-    writeStorage(STORAGE_KEYS.profile, businessProfile);
-  }, [businessProfile]);
+  // Debounced localStorage persistence (300ms) to avoid blocking keystrokes or slider drags
+  useDebouncedEffect(
+    () => {
+      writeLocalStorageSafe(STORAGE_KEYS.profile, businessProfile);
+    },
+    [businessProfile],
+    STORAGE_DEBOUNCE_MS
+  );
 
-  useEffect(() => {
-    writeStorage(STORAGE_KEYS.brandDNA, brandDNA);
-  }, [brandDNA]);
+  useDebouncedEffect(
+    () => {
+      writeLocalStorageSafe(STORAGE_KEYS.brandDNA, brandDNA);
+    },
+    [brandDNA],
+    STORAGE_DEBOUNCE_MS
+  );
 
-  useEffect(() => {
-    writeStorage(STORAGE_KEYS.language, language);
-  }, [language]);
+  useDebouncedEffect(
+    () => {
+      writeLocalStorageSafe(STORAGE_KEYS.language, language);
+    },
+    [language],
+    STORAGE_DEBOUNCE_MS
+  );
 
-  useEffect(() => {
-    writeStorage(STORAGE_KEYS.presetId, activePresetId);
-  }, [activePresetId]);
+  useDebouncedEffect(
+    () => {
+      writeLocalStorageSafe(STORAGE_KEYS.presetId, activePresetId);
+    },
+    [activePresetId],
+    STORAGE_DEBOUNCE_MS
+  );
 
-  const handleSelectPreset = (preset: DemoPreset) => {
-    setActivePresetId(preset.id);
-    setBusinessProfile(preset.profile);
-    setBrandDNA(preset.initialBrandDNA);
-    setGenerationNotice(null);
+  const handleSelectPreset = useCallback((preset: DemoPreset) => {
+    const nextState = buildPresetWorkspaceState(preset);
+    setActivePresetId(nextState.activePresetId);
+    setBusinessProfile(nextState.businessProfile);
+    setBrandDNA(nextState.brandDNA);
+    setGenerationNotice(nextState.generationNotice);
+    setUgcHandoff(nextState.ugcHandoff);
+  }, []);
+
+  const handleSendToUgcStudio = useCallback(
+    (topic: string, angle: string | undefined, sourceLabel: string) => {
+      setUgcHandoff({ topic, angle, sourceLabel, triggerId: Date.now() });
+      setActiveTab('ugc-studio');
+    },
+    []
+  );
+
+  const handleClearHandoff = useCallback(() => {
     setUgcHandoff(null);
-  };
+  }, []);
 
-  const handleSendToUgcStudio = (
-    topic: string,
-    angle: string | undefined,
-    sourceLabel: string
-  ) => {
-    setUgcHandoff({ topic, angle, sourceLabel, triggerId: Date.now() });
-    setActiveTab('ugc-studio');
-  };
-
-  const handleUpdateProfile = (next: BusinessProfile) => {
+  const handleUpdateProfile = useCallback((next: BusinessProfile) => {
     setBusinessProfile(next);
     const matchingPreset = DEMO_PRESETS.find((p) => p.id === next.id);
     if (
@@ -109,9 +158,16 @@ export default function App() {
     ) {
       setActivePresetId(null);
     }
-  };
+  }, []);
 
-  const handleGenerateBrandDNA = async () => {
+  const handleUpdateMonthlyBudget = useCallback((nextBudget: number) => {
+    setBusinessProfile((prev) => ({
+      ...prev,
+      monthlyBudget: nextBudget,
+    }));
+  }, []);
+
+  const handleGenerateBrandDNA = useCallback(async () => {
     setIsGenerating(true);
     setGenerationNotice(null);
     try {
@@ -123,10 +179,26 @@ export default function App() {
     } finally {
       setIsGenerating(false);
     }
-  };
+  }, [businessProfile, language]);
+
+  const handleOpenMobileMenu = useCallback(() => setMobileMenuOpen(true), []);
+  const handleCloseMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
+
+  const activeModuleTitle = useMemo(
+    () => UI_COPY[language].pageTitles[activeTab],
+    [language, activeTab]
+  );
 
   return (
     <div className="min-h-screen flex bg-[#F8FAFC] text-[#0F172A]">
+      {/* Keyboard-Accessible Skip Navigation Link */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#4F46E5] focus:text-white focus:text-[13px] focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+      >
+        Skip to main content
+      </a>
+
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -134,7 +206,7 @@ export default function App() {
         language={language}
         hasBrandDNA={Boolean(brandDNA)}
         mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
+        onCloseMobile={handleCloseMobileMenu}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -144,56 +216,61 @@ export default function App() {
           onChangeLanguage={setLanguage}
           activePresetId={activePresetId}
           onSelectPreset={handleSelectPreset}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onOpenMobileMenu={handleOpenMobileMenu}
         />
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
-          {activeTab === 'brand-dna' && (
-            <BrandDnaHub
-              profile={businessProfile}
-              onUpdateProfile={handleUpdateProfile}
-              brandDNA={brandDNA}
-              isGenerating={isGenerating}
-              generationNotice={generationNotice}
-              onGenerateBrandDNA={handleGenerateBrandDNA}
-              language={language}
-              onNavigateTab={setActiveTab}
-            />
-          )}
+        <main
+          id="main-content"
+          tabIndex={-1}
+          role="tabpanel"
+          aria-labelledby={`tab-${activeTab}`}
+          className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto focus:outline-none"
+        >
+          <ErrorBoundary resetKey={activeTab} moduleLabel={activeModuleTitle}>
+            <Suspense fallback={<WorkspaceLoadingSkeleton />}>
+              {activeTab === 'brand-dna' && (
+                <BrandDnaHub
+                  profile={businessProfile}
+                  onUpdateProfile={handleUpdateProfile}
+                  brandDNA={brandDNA}
+                  isGenerating={isGenerating}
+                  generationNotice={generationNotice}
+                  onGenerateBrandDNA={handleGenerateBrandDNA}
+                  language={language}
+                  onNavigateTab={setActiveTab}
+                />
+              )}
 
-          {activeTab === 'ugc-studio' && (
-            <UgcReelStudio
-              profile={businessProfile}
-              brandDNA={brandDNA}
-              language={language}
-              ugcHandoff={ugcHandoff}
-              onClearHandoff={() => setUgcHandoff(null)}
-            />
-          )}
+              {activeTab === 'ugc-studio' && (
+                <UgcReelStudio
+                  profile={businessProfile}
+                  brandDNA={brandDNA}
+                  language={language}
+                  ugcHandoff={ugcHandoff}
+                  onClearHandoff={handleClearHandoff}
+                />
+              )}
 
-          {activeTab === 'campaign-planner' && (
-            <CampaignPlanner
-              profile={businessProfile}
-              brandDNA={brandDNA}
-              language={language}
-              onUpdateMonthlyBudget={(nextBudget) =>
-                handleUpdateProfile({
-                  ...businessProfile,
-                  monthlyBudget: nextBudget,
-                })
-              }
-              onBuildInUgcStudio={handleSendToUgcStudio}
-            />
-          )}
+              {activeTab === 'campaign-planner' && (
+                <CampaignPlanner
+                  profile={businessProfile}
+                  brandDNA={brandDNA}
+                  language={language}
+                  onUpdateMonthlyBudget={handleUpdateMonthlyBudget}
+                  onBuildInUgcStudio={handleSendToUgcStudio}
+                />
+              )}
 
-          {activeTab === 'campaign-analytics' && (
-            <CampaignAnalytics
-              profile={businessProfile}
-              brandDNA={brandDNA}
-              language={language}
-              onSendToUgcStudio={handleSendToUgcStudio}
-            />
-          )}
+              {activeTab === 'campaign-analytics' && (
+                <CampaignAnalytics
+                  profile={businessProfile}
+                  brandDNA={brandDNA}
+                  language={language}
+                  onSendToUgcStudio={handleSendToUgcStudio}
+                />
+              )}
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
     </div>

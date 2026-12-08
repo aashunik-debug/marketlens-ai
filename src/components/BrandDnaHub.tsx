@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, FormEvent } from 'react';
 import {
   AlertTriangle,
@@ -44,7 +44,7 @@ interface BrandDnaHubProps {
 
 const BUDGET_QUICK_OPTIONS = [6000, 8000, 12000, 20000];
 
-export function BrandDnaHub({
+export const BrandDnaHub = memo(function BrandDnaHub({
   profile,
   onUpdateProfile,
   brandDNA,
@@ -585,7 +585,10 @@ export function BrandDnaHub({
       </section>
 
       {/* Right Column: Generated Brand DNA Blueprint */}
-      <section className="col-span-12 xl:col-span-7 flex flex-col gap-5">
+      <section
+        aria-busy={isGenerating}
+        className="col-span-12 xl:col-span-7 flex flex-col gap-5"
+      >
         {/* Blueprint Header Card */}
         <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl px-6 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
@@ -884,4 +887,4 @@ export function BrandDnaHub({
       </section>
     </div>
   );
-}
+});

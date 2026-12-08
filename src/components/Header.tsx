@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Menu, Store } from 'lucide-react';
 import type { DemoPreset, Language, TabId } from '../types';
 import { DEMO_PRESETS, LANGUAGE_OPTIONS, UI_COPY } from '../data/presets';
@@ -13,7 +13,7 @@ interface HeaderProps {
   onOpenMobileMenu: () => void;
 }
 
-export function Header({
+export const Header = memo(function Header({
   activeTab,
   language,
   onChangeLanguage,
@@ -52,7 +52,7 @@ export function Header({
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="lg:hidden p-2 rounded-lg border border-[#E2E8F0] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+          className="lg:hidden p-2 rounded-lg border border-[#E2E8F0] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
         >
           <Menu className="w-4 h-4" />
         </button>
@@ -78,7 +78,7 @@ export function Header({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => onChangeLanguage(option.id)}
-                className={`px-3 py-1 rounded-lg text-[12px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1 rounded-lg text-[12px] font-semibold transition-colors duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] cursor-pointer ${
                   selected
                     ? 'bg-[#FFFFFF] text-[#4F46E5] border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
                     : 'text-[#475569] border border-transparent hover:text-[#0F172A]'
@@ -186,4 +186,4 @@ export function Header({
       </div>
     </header>
   );
-}
+});
