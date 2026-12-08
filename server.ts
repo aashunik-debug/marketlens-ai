@@ -25,6 +25,59 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
+const MODEL_FALLBACK_CHAIN = [
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+] as const;
+
+function isRetryableGeminiError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    msg.includes('503') ||
+    msg.includes('429') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('OVERLOADED') ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('NOT_FOUND') ||
+    msg.includes('404')
+  );
+}
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateWithFallbackModels(
+  ai: GoogleGenAI,
+  requestConfig: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>,
+  preferredModel?: string
+) {
+  const validPreferred = MODEL_FALLBACK_CHAIN.find((m) => m === preferredModel);
+  const modelsToTry = validPreferred ? [validPreferred] : [...MODEL_FALLBACK_CHAIN];
+
+  let lastError: unknown = null;
+  for (let i = 0; i < modelsToTry.length; i++) {
+    const model = modelsToTry[i];
+    try {
+      const response = await ai.models.generateContent({
+        ...requestConfig,
+        model,
+      });
+      return { response, model };
+    } catch (err) {
+      lastError = err;
+      const hasNext = i < modelsToTry.length - 1;
+      if (hasNext && isRetryableGeminiError(err)) {
+        await delayMs(600);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastError ?? new Error('All Gemini fallback models unavailable.');
+}
+
 const LANGUAGE_INSTRUCTIONS: Record<string, string> = {
   en: 'Write all output fields in clear, natural, modern Indian English tailored for local SMB marketing.',
   hinglish:
@@ -43,7 +96,7 @@ async function startServer() {
 
   app.post('/api/brand-dna', async (req, res) => {
     try {
-      const { profile, language = 'en' } = req.body ?? {};
+      const { profile, language = 'en', preferredModel } = req.body ?? {};
       if (!profile || !profile.businessName) {
         return res.status(400).json({ error: 'Business profile with businessName is required.' });
       }
@@ -100,10 +153,11 @@ Return strictly valid JSON matching the schema:
       }
       parts.push({ text: prompt });
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: { parts },
-        config: {
+      const { response } = await generateWithFallbackModels(
+        ai,
+        {
+          contents: { parts },
+          config: {
           systemInstruction:
             'You are MarketLens AI, a precision marketing strategist for Indian SMBs. Always return strictly structured, practical, non-generic marketing intelligence.',
           responseMimeType: 'application/json',
@@ -165,11 +219,13 @@ Return strictly valid JSON matching the schema:
             ],
           },
         },
-      });
+      },
+      preferredModel
+    );
 
       const rawText = (response.text ?? '').trim();
       if (!rawText) {
-        return res.status(502).json({ error: 'Empty response from Gemini model.' });
+        return res.status(503).json({ error: 'Live AI servers are busy' });
       }
 
       const parsed = JSON.parse(rawText);
@@ -182,15 +238,208 @@ Return strictly valid JSON matching the schema:
         },
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to generate Brand DNA';
+      const message = err instanceof Error ? err.message : 'Service unavailable';
       console.error('[MarketLens AI] /api/brand-dna error:', message);
       const status =
         message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
           ? 429
-          : message.includes('API_KEY') || message.includes('403')
-            ? 403
-            : 500;
-      return res.status(status).json({ error: message });
+          : message.includes('503') ||
+              message.includes('UNAVAILABLE') ||
+              message.includes('OVERLOADED') ||
+              message.includes('404') ||
+              message.includes('NOT_FOUND')
+            ? 503
+            : message.includes('API_KEY') || message.includes('403')
+              ? 403
+              : 503;
+      return res.status(status).json({ error: 'Live AI servers are busy' });
+    }
+  });
+
+  app.post('/api/ugc-creative', async (req, res) => {
+    try {
+      const {
+        profile,
+        brandDNA,
+        topic,
+        duration = 15,
+        language = 'en',
+        preferredModel,
+      } = req.body ?? {};
+
+      if (!profile || !profile.businessName) {
+        return res.status(400).json({ error: 'Business profile with businessName is required.' });
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          error: 'GEMINI_API_KEY is not configured on the server.',
+          code: 'MISSING_API_KEY',
+        });
+      }
+
+      const safeDuration = Number(duration) === 30 ? 30 : 15;
+      const langDirective = LANGUAGE_INSTRUCTIONS[language] || LANGUAGE_INSTRUCTIONS.en;
+      const sceneSchedule =
+        safeDuration === 15
+          ? '3 timed scenes: "0-3s" (startSec: 0, endSec: 3), "3-8s" (startSec: 3, endSec: 8), and "8-15s" (startSec: 8, endSec: 15)'
+          : '4 timed scenes: "0-3s" (startSec: 0, endSec: 3), "3-10s" (startSec: 3, endSec: 10), "10-20s" (startSec: 10, endSec: 20), and "20-30s" (startSec: 20, endSec: 30)';
+
+      const prompt = `You are a viral short-form UGC Reel creative director at MarketLens AI for hyperlocal Indian SMBs.
+
+Create a high-converting ${safeDuration}-second vertical 9:16 Instagram Reel creative pack for:
+- Business Name: ${profile.businessName}
+- Category: ${profile.category || 'Local Business'}
+- City / Area: ${profile.cityArea || 'India'}
+- Target Audience: ${profile.targetAudience || 'Local buyers'}
+- Primary Goal: ${profile.primaryGoal || 'Local Orders'}
+- Key Offer: ${profile.keyOffer || 'Special local offer'}
+- Campaign Topic: ${topic || profile.keyOffer || profile.primaryGoal}
+- Brand Positioning: ${brandDNA?.positioning || ''}
+- Tone of Voice: ${brandDNA?.toneOfVoice || ''}
+- Core USP: ${brandDNA?.coreUSP || ''}
+- Buyer Pain Points: ${Array.isArray(brandDNA?.buyerPainPoints) ? brandDNA.buyerPainPoints.join(' | ') : ''}
+
+Language Directive: ${langDirective}
+
+Requirements:
+1. Return EXACTLY 3 distinct viral opening hooks (for seconds 0-3):
+   - Hook 1 type: "Curiosity"
+   - Hook 2 type: "Pain Point"
+   - Hook 3 type: "Local Offer"
+   Each hook must be punchy (under 14 words), scroll-stopping, hyperlocal to ${profile.cityArea || 'the city'}, and include realistic scores (0-100 integers) for scrollStopScore, clarityScore, localRelevanceScore, plus a sharp 1-sentence whyItWorks rationale.
+2. Return EXACTLY 2 distinct script styles:
+   - Script 1 style: "Founder Story" (authentic behind-the-scenes founder perspective)
+   - Script 2 style: "Fast Product Demo" (rapid visual proof + product close-ups + direct CTA)
+   Each script MUST contain ${sceneSchedule}.
+   Every scene must include:
+   - timeRange (e.g. "0-3s", "3-8s", "8-15s")
+   - startSec and endSec (numbers)
+   - title (short 2-4 word scene beat label)
+   - spokenLine (natural spoken dialogue sized to fit that exact duration)
+   - onScreenCaption (punchy 4-9 word subtitle overlay for muted viewers)
+   - cameraAngle (practical smartphone shooting instruction like "Close-up 45° top-down pour shot near window light")`;
+
+      const { response } = await generateWithFallbackModels(
+        ai,
+        {
+          contents: prompt,
+          config: {
+          systemInstruction:
+            'You are MarketLens AI’s UGC Reel Creative Director. Produce sharp, realistic, smartphone-shootable Instagram Reels for Indian SMBs in strict JSON.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              hooks: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    type: {
+                      type: Type.STRING,
+                      description: 'Must be Curiosity, Pain Point, or Local Offer',
+                    },
+                    text: {
+                      type: Type.STRING,
+                      description: 'Punchy opening 0-3s hook line',
+                    },
+                    scrollStopScore: { type: Type.INTEGER },
+                    clarityScore: { type: Type.INTEGER },
+                    localRelevanceScore: { type: Type.INTEGER },
+                    whyItWorks: {
+                      type: Type.STRING,
+                      description: '1-sentence rationale explaining psychological hook impact',
+                    },
+                  },
+                  required: [
+                    'type',
+                    'text',
+                    'scrollStopScore',
+                    'clarityScore',
+                    'localRelevanceScore',
+                    'whyItWorks',
+                  ],
+                },
+              },
+              scripts: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    style: {
+                      type: Type.STRING,
+                      description: 'Must be Founder Story or Fast Product Demo',
+                    },
+                    tagline: {
+                      type: Type.STRING,
+                      description: 'Short 4-8 word pacing summary',
+                    },
+                    scenes: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          timeRange: { type: Type.STRING },
+                          startSec: { type: Type.NUMBER },
+                          endSec: { type: Type.NUMBER },
+                          title: { type: Type.STRING },
+                          spokenLine: { type: Type.STRING },
+                          onScreenCaption: { type: Type.STRING },
+                          cameraAngle: { type: Type.STRING },
+                        },
+                        required: [
+                          'timeRange',
+                          'startSec',
+                          'endSec',
+                          'title',
+                          'spokenLine',
+                          'onScreenCaption',
+                          'cameraAngle',
+                        ],
+                      },
+                    },
+                  },
+                  required: ['style', 'tagline', 'scenes'],
+                },
+              },
+            },
+            required: ['hooks', 'scripts'],
+          },
+        },
+      },
+      preferredModel
+    );
+
+      const rawText = (response.text ?? '').trim();
+      if (!rawText) {
+        return res.status(503).json({ error: 'Live AI servers are busy' });
+      }
+
+      const parsed = JSON.parse(rawText);
+      return res.json({
+        creative: parsed,
+        duration: safeDuration,
+        language,
+        generatedAt: new Date().toISOString(),
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Service unavailable';
+      console.error('[MarketLens AI] /api/ugc-creative error:', message);
+      const status =
+        message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
+          ? 429
+          : message.includes('503') ||
+              message.includes('UNAVAILABLE') ||
+              message.includes('OVERLOADED') ||
+              message.includes('404') ||
+              message.includes('NOT_FOUND')
+            ? 503
+            : message.includes('API_KEY') || message.includes('403')
+              ? 403
+              : 503;
+      return res.status(status).json({ error: 'Live AI servers are busy' });
     }
   });
 

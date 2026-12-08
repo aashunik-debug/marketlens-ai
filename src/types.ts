@@ -78,3 +78,70 @@ export interface GenerateBrandDNAResult {
   usedFallback: boolean;
   notice?: string;
 }
+
+// Phase 2: UGC Reel Studio Domain Types
+export type ReelDuration = 15 | 30;
+
+export type HookType = 'Curiosity' | 'Pain Point' | 'Local Offer';
+
+export type ScriptStyleKey = 'Founder Story' | 'Fast Product Demo';
+
+export type VoiceTone = 'Energetic' | 'Warm Conversational' | 'Urgent Offer';
+
+export type VisualTheme = 'Bold Subtitles' | 'Minimal Clean' | 'High-Contrast Offer';
+
+export type ImageFramingMode = 'auto' | 'fill' | 'fit-blur';
+
+export interface UgcHook {
+  id: string;
+  type: HookType;
+  text: string;
+  scrollStopScore: number;
+  clarityScore: number;
+  localRelevanceScore: number;
+  compositeScore: number;
+  whyItWorks: string;
+}
+
+export interface UgcScene {
+  id: string;
+  timeRange: string;
+  startSec: number;
+  endSec: number;
+  title: string;
+  spokenLine: string;
+  onScreenCaption: string;
+  cameraAngle: string;
+}
+
+export interface UgcScriptStyle {
+  style: ScriptStyleKey;
+  tagline: string;
+  scenes: UgcScene[];
+}
+
+export interface UgcCreativePack {
+  topic: string;
+  duration: ReelDuration;
+  language: Language;
+  hooks: UgcHook[];
+  scripts: Record<ScriptStyleKey, UgcScriptStyle>;
+  generatedAt: string;
+  source: 'gemini' | 'fallback';
+}
+
+export interface GenerateUgcCreativeResult {
+  creative: UgcCreativePack;
+  usedFallback: boolean;
+  notice?: string;
+}
+
+export interface RenderedVideoArtifact {
+  url: string;
+  mimeType: string;
+  fileName: string;
+  durationSec: number;
+  sizeKB: number;
+  variantLabel: string;
+  hookText: string;
+}

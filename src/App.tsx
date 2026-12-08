@@ -65,6 +65,7 @@ export default function App() {
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationNotice, setGenerationNotice] = useState<string | null>(null);
+  const [incomingReelTopic, setIncomingReelTopic] = useState<string | null>(null);
 
   useEffect(() => {
     writeStorage(STORAGE_KEYS.profile, businessProfile);
@@ -87,6 +88,12 @@ export default function App() {
     setBusinessProfile(preset.profile);
     setBrandDNA(preset.initialBrandDNA);
     setGenerationNotice(null);
+    setIncomingReelTopic(null);
+  };
+
+  const handleOpenReelWithTopic = (topicText: string) => {
+    setIncomingReelTopic(topicText);
+    setActiveTab('ugc-studio');
   };
 
   const handleUpdateProfile = (next: BusinessProfile) => {
@@ -172,7 +179,8 @@ export default function App() {
               profile={businessProfile}
               brandDNA={brandDNA}
               language={language}
-              onNavigateTab={setActiveTab}
+              incomingTopic={incomingReelTopic}
+              onClearIncomingTopic={() => setIncomingReelTopic(null)}
             />
           )}
 
@@ -190,6 +198,7 @@ export default function App() {
               brandDNA={brandDNA}
               metrics={derivedMetrics}
               onNavigateTab={setActiveTab}
+              onFixWeakHook={(weakTopic) => handleOpenReelWithTopic(weakTopic)}
             />
           )}
         </main>

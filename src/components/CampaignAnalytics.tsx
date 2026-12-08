@@ -25,6 +25,7 @@ interface CampaignAnalyticsProps {
   brandDNA: BrandDNA | null;
   metrics: CampaignPreviewMetrics;
   onNavigateTab: (tab: TabId) => void;
+  onFixWeakHook?: (topic: string) => void;
 }
 
 const RETENTION_DATA = [
@@ -40,6 +41,7 @@ export function CampaignAnalytics({
   brandDNA,
   metrics,
   onNavigateTab,
+  onFixWeakHook,
 }: CampaignAnalyticsProps) {
   const ctr = calculateCTR(metrics.clicks, metrics.impressions);
 
@@ -218,7 +220,15 @@ export function CampaignAnalytics({
             </button>
             <button
               type="button"
-              onClick={() => onNavigateTab('ugc-studio')}
+              onClick={() => {
+                if (onFixWeakHook) {
+                  onFixWeakHook(
+                    `High-Retention 0-3s Hook Replacement for ${profile.keyOffer}`
+                  );
+                } else {
+                  onNavigateTab('ugc-studio');
+                }
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-[13px] font-semibold transition-colors cursor-pointer"
             >
               <span>Fix Weak Hook in UGC Studio</span>
