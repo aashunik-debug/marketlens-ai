@@ -1,0 +1,460 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Campaign Analytics &amp; ROI Coach — VyaparStudio AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-indigo': '#4F46E5',
+        'emerald': '#10B981',
+        'amber': '#F59E0B',
+        'canvas': '#F8FAFC',
+        'surface-card': '#FFFFFF',
+        'border-subtle': '#E2E8F0',
+        'primary': '#4F46E5',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EEF2FF',
+        'on-primary-container': '#1E1B4B',
+        'secondary': '#047857',
+        'on-secondary': '#FFFFFF',
+        'success': '#10B981',
+        'on-success': '#002113',
+        'success-container': '#ECFDF5',
+        'on-success-container': '#065F46',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'warning-container': '#FFFBEB',
+        'on-warning-container': '#92400E',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEF2F2',
+        'on-error-container': '#991B1B',
+        'surface': '#F8FAFC',
+        'on-surface': '#0F172A',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F1F5F9',
+        'surface-container': '#E2E8F0',
+        'surface-container-high': '#CBD5E1',
+        'on-surface-variant': '#475569',
+        'outline': '#64748B',
+        'outline-variant': '#E2E8F0',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        '2xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['32px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Persistent Left Sidebar (240px) -->
+    <aside class="w-60 shrink-0 min-h-[1024px] bg-surface-container-lowest border-r border-outline-variant flex flex-col justify-between p-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-xl">
+        <!-- App Logo -->
+        <div class="flex items-center gap-md px-sm pt-xs">
+          <div class="w-9 h-9 rounded-lg bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">auto_awesome</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-title text-title-lg text-on-surface leading-tight" data-design-text-token="title-lg">VyaparStudio AI</span>
+            <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Growth Command</span>
+          </div>
+        </div>
+
+        <!-- Active Business Pill -->
+        <div class="px-sm py-sm rounded-xl bg-surface-container-low border border-outline-variant flex items-center gap-sm">
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Active workspace" class="inline-block w-2 h-2 rounded-full bg-success shrink-0"></span>
+          <span class="font-label text-label-sm text-on-surface" data-design-text-token="label-sm">Katha Coffee Roasters • Pune</span>
+        </div>
+
+        <!-- 4 Navigation Items -->
+        <nav aria-label="Primary navigation" class="flex flex-col gap-xs">
+          <a href="#" class="flex items-center gap-md px-md py-md rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">fingerprint</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Brand DNA Hub</span>
+          </a>
+          <a href="../ugc-reel-studio/UGCReelStudio.html" class="flex items-center gap-md px-md py-md rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">movie_edit</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">UGC Reel Studio</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-md rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">calendar_month</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Campaign Planner</span>
+          </a>
+          <a href="CampaignAnalytics.html" aria-current="page" class="flex items-center gap-md px-md py-md rounded-xl bg-primary-container text-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">monitoring</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Campaign Analytics</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Sidebar Footer Status -->
+      <div class="p-md rounded-xl bg-surface border border-outline-variant flex flex-col gap-xs">
+        <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Monsoon Campaign</span>
+        <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">4 reels queued • Pune Geo</span>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Persistent Top Header -->
+      <header class="h-16 bg-surface-container-lowest border-b border-outline-variant px-xl flex items-center justify-between gap-lg shrink-0">
+        <div class="flex items-center gap-md">
+          <h1 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Campaign Analytics &amp; ROI Coach</h1>
+        </div>
+
+        <div class="flex items-center gap-lg">
+          <!-- Language Toggle Pills -->
+          <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+            <div role="tablist" aria-label="Language selector" class="inline-flex items-center p-xs rounded-xl bg-surface-container-low border border-outline-variant gap-xs">
+              <button type="button" role="tab" data-lang="en" aria-selected="true" class="lang-tab px-md py-xs rounded-lg bg-surface-container-lowest text-primary font-label text-label-md border border-outline-variant transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md">EN</span>
+              </button>
+              <button type="button" role="tab" data-lang="hinglish" aria-selected="false" class="lang-tab px-md py-xs rounded-lg text-on-surface-variant font-label text-label-md hover:text-on-surface transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md">Hinglish</span>
+              </button>
+              <button type="button" role="tab" data-lang="hindi" aria-selected="false" class="lang-tab px-md py-xs rounded-lg text-on-surface-variant font-label text-label-md hover:text-on-surface transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md">हिंदी</span>
+              </button>
+              <button type="button" role="tab" data-lang="marathi" aria-selected="false" class="lang-tab px-md py-xs rounded-lg text-on-surface-variant font-label text-label-md hover:text-on-surface transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md">मराठी</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Primary Indigo Button -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-sm px-lg py-sm rounded-lg bg-primary text-on-primary font-label text-label-lg hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-opacity duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">storefront</span>
+            <span data-design-text-token="label-lg">Load Demo Business</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Analytics Content -->
+      <main class="flex-1 p-xl flex flex-col gap-xl">
+
+        <!-- Top Row: 4 KPI Stat Cards -->
+        <section aria-label="Key performance metrics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-lg items-stretch">
+          <!-- KPI 1: Total Spend -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-2xl p-lg flex flex-col justify-between gap-md">
+            <header class="flex items-center justify-between gap-sm">
+              <h2 class="font-title text-title-md text-on-surface-variant" data-design-text-token="title-md">Total Spend</h2>
+              <span class="material-symbols-outlined text-outline text-title-lg" aria-hidden="true">payments</span>
+            </header>
+            <div class="flex flex-col gap-xs">
+              <p class="font-display text-headline-lg text-on-surface tabular-nums" data-design-text-token="headline-lg">₹48,500</p>
+              <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Last 30 days</span>
+            </div>
+          </article>
+
+          <!-- KPI 2: Total Revenue -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-2xl p-lg flex flex-col justify-between gap-md">
+            <header class="flex items-center justify-between gap-sm">
+              <h2 class="font-title text-title-md text-on-surface-variant" data-design-text-token="title-md">Total Revenue</h2>
+              <span class="px-sm py-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm tabular-nums shrink-0" data-design-text-token="label-sm">+24.8%</span>
+            </header>
+            <div class="flex flex-col gap-xs">
+              <p class="font-display text-headline-lg text-on-surface tabular-nums" data-design-text-token="headline-lg">₹1,84,300</p>
+              <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">246 orders</span>
+            </div>
+          </article>
+
+          <!-- KPI 3: ROAS -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-2xl p-lg flex flex-col justify-between gap-md">
+            <header class="flex items-center justify-between gap-sm">
+              <h2 class="font-title text-title-md text-on-surface-variant" data-design-text-token="title-md">ROAS</h2>
+              <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" class="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm tabular-nums shrink-0">
+                <span data-design-text-token="label-sm">+0.9x</span>
+              </span>
+            </header>
+            <div class="flex flex-col gap-xs">
+              <p class="font-display text-headline-lg text-on-surface tabular-nums" data-design-text-token="headline-lg">3.8x</p>
+              <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Target: 3.0x</span>
+            </div>
+          </article>
+
+          <!-- KPI 4: Cost Per Lead -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-2xl p-lg flex flex-col justify-between gap-md">
+            <header class="flex items-center justify-between gap-sm">
+              <h2 class="font-title text-title-md text-on-surface-variant" data-design-text-token="title-md">Cost Per Lead</h2>
+              <span class="px-sm py-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm tabular-nums shrink-0" data-design-text-token="label-sm">-18% CPL</span>
+            </header>
+            <div class="flex flex-col gap-xs">
+              <p class="font-display text-headline-lg text-on-surface tabular-nums" data-design-text-token="headline-lg">₹64</p>
+              <span class="font-body text-body-sm text-on-surface-variant tabular-nums" data-design-text-token="body-sm">758 leads</span>
+            </div>
+          </article>
+        </section>
+
+        <!-- Middle Row: 2 Columns (Conversion Funnel + Hook A vs Hook B Retention) -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-xl items-stretch">
+
+          <!-- Left Card: Conversion Funnel Bar Chart -->
+          <article data-component-id="card-panel" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-2xl p-xl flex flex-col justify-between gap-lg">
+            <header class="flex items-center justify-between gap-md">
+              <div>
+                <h2 class="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">Conversion Funnel</h2>
+                <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Impressions → Clicks → WhatsApp Leads → Orders</p>
+              </div>
+              <span class="px-md py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm shrink-0" data-design-text-token="label-sm">Drop-off at Clicks</span>
+            </header>
+
+            <div class="flex flex-col gap-lg">
+              <!-- Stage 1: Impressions -->
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">1. Impressions</span>
+                  <span class="font-label text-label-md text-on-surface tabular-nums" data-design-text-token="label-md">1,42,000 (100%)</span>
+                </div>
+                <div class="w-full h-7 rounded-lg bg-surface-container-low overflow-hidden">
+                  <div class="h-full w-full bg-primary rounded-lg"></div>
+                </div>
+              </div>
+
+              <!-- Stage 2: Clicks -->
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">2. Reel Link Clicks</span>
+                  <span class="font-label text-label-md text-on-warning-container tabular-nums" data-design-text-token="label-md">8,520 (6.0% CTR)</span>
+                </div>
+                <div class="w-full h-7 rounded-lg bg-surface-container-low overflow-hidden">
+                  <div class="h-full w-[42%] bg-warning rounded-lg"></div>
+                </div>
+              </div>
+
+              <!-- Stage 3: WhatsApp Leads -->
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">3. WhatsApp Leads</span>
+                  <span class="font-label text-label-md text-on-surface tabular-nums" data-design-text-token="label-md">758 (8.9% of clicks)</span>
+                </div>
+                <div class="w-full h-7 rounded-lg bg-surface-container-low overflow-hidden">
+                  <div class="h-full w-[24%] bg-primary rounded-lg"></div>
+                </div>
+              </div>
+
+              <!-- Stage 4: Orders -->
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">4. Completed Orders</span>
+                  <span class="font-label text-label-md text-on-success-container tabular-nums" data-design-text-token="label-md">246 (32.4% close)</span>
+                </div>
+                <div class="w-full h-7 rounded-lg bg-surface-container-low overflow-hidden">
+                  <div class="h-full w-[14%] bg-success rounded-lg"></div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Right Card: Hook A vs Hook B Retention Comparison Chart -->
+          <article data-component-id="card-panel" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-2xl p-xl flex flex-col justify-between gap-lg">
+            <header class="flex items-center justify-between gap-md">
+              <div>
+                <h2 class="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">Hook A vs Hook B Retention</h2>
+                <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Viewer hold rate across 15s reel playback</p>
+              </div>
+              <div class="flex items-center gap-md">
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-primary" data-design-text-token="label-md">
+                  <span class="w-2.5 h-2.5 rounded-full bg-primary"></span> Hook A (95/100)
+                </span>
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-on-warning-container" data-design-text-token="label-md">
+                  <span class="w-2.5 h-2.5 rounded-full bg-warning"></span> Hook B (58/100)
+                </span>
+              </div>
+            </header>
+
+            <!-- Crisp SVG Retention Comparison Chart -->
+            <div class="w-full">
+              <svg viewBox="0 0 460 190" class="w-full h-48" role="img" aria-label="Hook A vs Hook B viewer retention curve">
+                <!-- Grid Lines -->
+                <line x1="40" y1="20" x2="440" y2="20" stroke="#E2E8F0" stroke-dasharray="4 4"></line>
+                <line x1="40" y1="60" x2="440" y2="60" stroke="#E2E8F0" stroke-dasharray="4 4"></line>
+                <line x1="40" y1="100" x2="440" y2="100" stroke="#E2E8F0" stroke-dasharray="4 4"></line>
+                <line x1="40" y1="140" x2="440" y2="140" stroke="#E2E8F0"></line>
+
+                <!-- Y-Axis Labels -->
+                <text x="6" y="24" fill="#64748B" font-size="11" font-family="Inter, sans-serif">100%</text>
+                <text x="12" y="64" fill="#64748B" font-size="11" font-family="Inter, sans-serif">66%</text>
+                <text x="12" y="104" fill="#64748B" font-size="11" font-family="Inter, sans-serif">33%</text>
+                <text x="18" y="144" fill="#64748B" font-size="11" font-family="Inter, sans-serif">0%</text>
+
+                <!-- X-Axis Labels -->
+                <text x="40" y="168" fill="#64748B" font-size="11" font-family="JetBrains Mono, monospace">0s</text>
+                <text x="135" y="168" fill="#64748B" font-size="11" font-family="JetBrains Mono, monospace">3s</text>
+                <text x="235" y="168" fill="#64748B" font-size="11" font-family="JetBrains Mono, monospace">6s</text>
+                <text x="335" y="168" fill="#64748B" font-size="11" font-family="JetBrains Mono, monospace">10s</text>
+                <text x="425" y="168" fill="#64748B" font-size="11" font-family="JetBrains Mono, monospace">15s</text>
+
+                <!-- Hook A Line (Indigo #4F46E5) -->
+                <path d="M 40 20 L 140 52 L 240 68 L 340 82 L 435 94" fill="none" stroke="#4F46E5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+                <circle cx="140" cy="52" r="5" fill="#4F46E5"></circle>
+
+                <!-- Hook B Line (Amber #F59E0B) -->
+                <path d="M 40 20 L 140 96 L 240 112 L 340 124 L 435 130" fill="none" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+                <circle cx="140" cy="96" r="5" fill="#F59E0B"></circle>
+
+                <!-- 3s Callout Annotation -->
+                <rect x="148" y="34" width="84" height="22" rx="6" fill="#ECFDF5"></rect>
+                <text x="156" y="49" fill="#065F46" font-size="11" font-weight="600" font-family="Inter, sans-serif">64% @ 3s</text>
+
+                <rect x="148" y="84" width="84" height="22" rx="6" fill="#FFFBEB"></rect>
+                <text x="156" y="99" fill="#92400E" font-size="11" font-weight="600" font-family="Inter, sans-serif">38% @ 3s</text>
+              </svg>
+            </div>
+          </article>
+
+        </section>
+
+        <!-- Bottom Card: AI Growth Diagnostics Panel -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest border border-outline-variant rounded-2xl p-xl flex flex-col gap-lg">
+          <header class="flex flex-wrap items-center justify-between gap-md">
+            <div class="flex items-center gap-md">
+              <div class="w-10 h-10 rounded-xl bg-warning-container text-on-warning-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">psychology</span>
+              </div>
+              <div>
+                <h2 class="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">AI Growth Diagnostics</h2>
+                <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">#1 Funnel Bottleneck: Hook B loses 62% of Pune viewers before 0:03</p>
+              </div>
+            </div>
+            <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-md">
+              <span data-design-text-token="label-md">#1 Bottleneck • -₹14,200/mo leak</span>
+            </span>
+          </header>
+
+          <!-- 3 Prioritized Action Items -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-lg">
+            <div class="p-lg rounded-xl bg-surface border border-outline-variant flex flex-col gap-sm">
+              <div class="flex items-center justify-between">
+                <span class="px-sm py-xs rounded-md bg-primary-container text-primary font-label text-label-md" data-design-text-token="label-md">Priority 1</span>
+                <span class="font-label text-label-md text-on-success-container tabular-nums" data-design-text-token="label-md">+1.1x ROAS</span>
+              </div>
+              <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Swap Hook B opening 3s</h3>
+              <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Replace the static storefront pan with the 95/100 iced espresso pour-over hook.</p>
+            </div>
+
+            <div class="p-lg rounded-xl bg-surface border border-outline-variant flex flex-col gap-sm">
+              <div class="flex items-center justify-between">
+                <span class="px-sm py-xs rounded-md bg-surface-container-low text-on-surface-variant font-label text-label-md" data-design-text-token="label-md">Priority 2</span>
+                <span class="font-label text-label-md text-on-success-container tabular-nums" data-design-text-token="label-md">-₹12 CPL</span>
+              </div>
+              <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Add Marathi &amp; Hinglish captions</h3>
+              <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">74% of Kothrud &amp; KP viewers watch muted; bold Hinglish subtitles lift CTR.</p>
+            </div>
+
+            <div class="p-lg rounded-xl bg-surface border border-outline-variant flex flex-col gap-sm">
+              <div class="flex items-center justify-between">
+                <span class="px-sm py-xs rounded-md bg-surface-container-low text-on-surface-variant font-label text-label-md" data-design-text-token="label-md">Priority 3</span>
+                <span class="font-label text-label-md text-on-success-container tabular-nums" data-design-text-token="label-md">+19% Orders</span>
+              </div>
+              <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Pre-fill WhatsApp Tasting Menu</h3>
+              <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Auto-populate the ₹149 Monsoon Flight message on click to cut lead drop-off.</p>
+            </div>
+          </div>
+
+          <footer class="flex items-center justify-between pt-sm border-t border-outline-variant">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Projected impact: ₹1,84,300 → ₹2,28,000 monthly revenue</span>
+            <a href="../ugc-reel-studio/UGCReelStudio.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-sm px-lg py-sm rounded-lg bg-primary text-on-primary font-label text-label-lg hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-opacity duration-state-change ease-state-change">
+              <span data-design-text-token="label-lg">Fix Weak Hook in UGC Studio →</span>
+            </a>
+          </footer>
+        </article>
+
+      </main>
+
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const langTabs = document.querySelectorAll('.lang-tab');
+      langTabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          langTabs.forEach(function (t) {
+            t.setAttribute('aria-selected', 'false');
+            t.classList.remove('bg-surface-container-lowest', 'text-primary', 'border', 'border-outline-variant');
+            t.classList.add('text-on-surface-variant');
+          });
+          tab.setAttribute('aria-selected', 'true');
+          tab.classList.remove('text-on-surface-variant');
+          tab.classList.add('bg-surface-container-lowest', 'text-primary', 'border', 'border-outline-variant');
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

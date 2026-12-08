@@ -1,0 +1,6 @@
+{
+  "name": "MarketLens AI",
+  "description": "AI Marketing & Growth Command Center for local SMBs to craft Brand DNA, UGC Reels, Campaign Plans, and ROI Analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

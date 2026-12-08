@@ -1,0 +1,466 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UGC Reel Studio — VyaparStudio AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-indigo': '#4F46E5',
+        'emerald': '#10B981',
+        'amber': '#F59E0B',
+        'canvas': '#F8FAFC',
+        'surface-card': '#FFFFFF',
+        'border-subtle': '#E2E8F0',
+        'primary': '#4F46E5',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EEF2FF',
+        'on-primary-container': '#1E1B4B',
+        'secondary': '#047857',
+        'on-secondary': '#FFFFFF',
+        'success': '#10B981',
+        'on-success': '#002113',
+        'success-container': '#ECFDF5',
+        'on-success-container': '#065F46',
+        'warning': '#F59E0B',
+        'on-warning': '#2A1700',
+        'warning-container': '#FFFBEB',
+        'on-warning-container': '#92400E',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEF2F2',
+        'on-error-container': '#991B1B',
+        'surface': '#F8FAFC',
+        'on-surface': '#0F172A',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F1F5F9',
+        'surface-container': '#E2E8F0',
+        'surface-container-high': '#CBD5E1',
+        'on-surface-variant': '#475569',
+        'outline': '#64748B',
+        'outline-variant': '#E2E8F0',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        '2xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['32px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    @keyframes hookCaptionEnter {
+      0% { opacity: 0; transform: translateY(8px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    .animate-hook-caption {
+      animation: hookCaptionEnter 350ms cubic-bezier(0.2, 0, 0, 1) forwards;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Persistent Left Sidebar (240px) -->
+    <aside class="w-60 shrink-0 min-h-[1024px] bg-surface-container-lowest border-r border-outline-variant flex flex-col justify-between p-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-xl">
+        <!-- App Logo -->
+        <div class="flex items-center gap-md px-sm pt-xs">
+          <div class="w-9 h-9 rounded-lg bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">auto_awesome</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-title text-title-lg text-on-surface leading-tight" data-design-text-token="title-lg">VyaparStudio AI</span>
+            <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Growth Command</span>
+          </div>
+        </div>
+
+        <!-- Active Business Pill -->
+        <div class="px-sm py-sm rounded-xl bg-surface-container-low border border-outline-variant flex items-center gap-sm">
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Active workspace" class="inline-block w-2 h-2 rounded-full bg-success shrink-0"></span>
+          <span class="font-label text-label-sm text-on-surface" data-design-text-token="label-sm">Katha Coffee Roasters • Pune</span>
+        </div>
+
+        <!-- 4 Navigation Items -->
+        <nav aria-label="Primary navigation" class="flex flex-col gap-xs">
+          <a href="#" class="flex items-center gap-md px-md py-md rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">fingerprint</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Brand DNA Hub</span>
+          </a>
+          <a href="UGCReelStudio.html" aria-current="page" class="flex items-center gap-md px-md py-md rounded-xl bg-primary-container text-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">movie_edit</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">UGC Reel Studio</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-md rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">calendar_month</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Campaign Planner</span>
+          </a>
+          <a href="../campaign-analytics/CampaignAnalytics.html" class="flex items-center gap-md px-md py-md rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">monitoring</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Campaign Analytics</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Sidebar Footer Status -->
+      <div class="p-md rounded-xl bg-surface border border-outline-variant flex flex-col gap-xs">
+        <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Monsoon Campaign</span>
+        <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">4 reels queued • Pune Geo</span>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Persistent Top Header -->
+      <header class="h-16 bg-surface-container-lowest border-b border-outline-variant px-xl flex items-center justify-between gap-lg shrink-0">
+        <div class="flex items-center gap-md">
+          <h1 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">UGC Reel Studio</h1>
+        </div>
+
+        <div class="flex items-center gap-lg">
+          <!-- Language Toggle Pills -->
+          <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+            <div role="tablist" aria-label="Language selector" class="inline-flex items-center p-xs rounded-xl bg-surface-container-low border border-outline-variant gap-xs">
+              <button type="button" role="tab" data-lang="en" aria-selected="true" class="lang-tab px-md py-xs rounded-lg bg-surface-container-lowest text-primary font-label text-label-md border border-outline-variant transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md">EN</span>
+              </button>
+              <button type="button" role="tab" data-lang="hinglish" aria-selected="false" class="lang-tab px-md py-xs rounded-lg text-on-surface-variant font-label text-label-md hover:text-on-surface transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md">Hinglish</span>
+              </button>
+              <button type="button" role="tab" data-lang="hindi" aria-selected="false" class="lang-tab px-md py-xs rounded-lg text-on-surface-variant font-label text-label-md hover:text-on-surface transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md">हिंदी</span>
+              </button>
+              <button type="button" role="tab" data-lang="marathi" aria-selected="false" class="lang-tab px-md py-xs rounded-lg text-on-surface-variant font-label text-label-md hover:text-on-surface transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md">मराठी</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Primary Indigo Button -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-sm px-lg py-sm rounded-lg bg-primary text-on-primary font-label text-label-lg hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-opacity duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">storefront</span>
+            <span data-design-text-token="label-lg">Load Demo Business</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content: Split 2-Column Workspace (60% / 40%) -->
+      <main class="flex-1 p-xl">
+        <div class="grid grid-cols-12 gap-xl items-start">
+
+          <!-- Left Column (60% -> 7 of 12 cols) -->
+          <section class="col-span-12 lg:col-span-7 flex flex-col gap-xl">
+
+            <!-- Step Indicator -->
+            <div class="bg-surface-container-lowest border border-outline-variant rounded-2xl px-xl py-lg flex items-center justify-between gap-md">
+              <div class="flex items-center gap-sm">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-success-container text-on-success-container font-label text-label-md tabular-nums" data-design-text-token="label-md">1</span>
+                <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Strategy</span>
+              </div>
+              <span class="material-symbols-outlined text-outline text-title-md" aria-hidden="true">arrow_forward</span>
+              <div class="flex items-center gap-sm">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary text-on-primary font-label text-label-md tabular-nums" data-design-text-token="label-md">2</span>
+                <span class="font-label text-label-lg text-primary" data-design-text-token="label-lg">Customize</span>
+              </div>
+              <span class="material-symbols-outlined text-outline text-title-md" aria-hidden="true">arrow_forward</span>
+              <div class="flex items-center gap-sm">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-surface-container-low text-on-surface-variant font-label text-label-md tabular-nums" data-design-text-token="label-md">3</span>
+                <span class="font-label text-label-lg text-on-surface-variant" data-design-text-token="label-lg">Export</span>
+              </div>
+            </div>
+
+            <!-- 3 Selectable Hook Cards -->
+            <div class="flex flex-col gap-md">
+              <div class="flex items-center justify-between">
+                <h2 class="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">Select Viral Hook</h2>
+                <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Scored for Pune 18–34 coffee lovers</span>
+              </div>
+
+              <div class="flex flex-col gap-md" id="hook-cards">
+                <!-- Hook Card 1 (Selected) -->
+                <div role="button" tabindex="0" data-hook-id="hook-1" data-hook-caption="Why 90% of Pune cafés burn their morning espresso beans" data-component-id="card-interactive-selected" data-component-type="card" data-component-variant="interactive" class="hook-card bg-primary-container border-2 border-primary rounded-2xl p-lg flex items-center justify-between gap-lg cursor-pointer transition-colors duration-state-change ease-state-change">
+                  <div class="flex flex-col gap-sm">
+                    <div class="flex items-center gap-sm">
+                      <span data-component-id="badge-status-primary" data-component-type="badge" data-component-variant="status" class="inline-flex items-center px-md py-xs rounded-full bg-surface-container-lowest text-primary border border-outline-variant font-label text-label-md">
+                        <span data-design-text-token="label-md">Curiosity</span>
+                      </span>
+                      <span class="font-label text-label-md text-primary" data-design-text-token="label-md">Selected</span>
+                    </div>
+                    <h3 class="font-title text-title-lg text-on-primary-container" data-design-text-token="title-lg">Why 90% of Pune cafés burn their morning espresso beans</h3>
+                  </div>
+                  <span data-component-id="badge-numeric-selected" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-success text-on-success font-label text-label-md tabular-nums shrink-0">
+                    <span data-design-text-token="label-md">95/100</span>
+                  </span>
+                </div>
+
+                <!-- Hook Card 2 -->
+                <div role="button" tabindex="0" data-hook-id="hook-2" data-hook-caption="Tired of watery ₹250 iced coffee that tastes like milk?" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="hook-card bg-surface-container-lowest border border-outline-variant rounded-2xl p-lg flex items-center justify-between gap-lg cursor-pointer hover:border-primary transition-colors duration-state-change ease-state-change">
+                  <div class="flex flex-col gap-sm">
+                    <div class="flex items-center gap-sm">
+                      <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" class="inline-flex items-center px-md py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-md">
+                        <span data-design-text-token="label-md">Pain Point</span>
+                      </span>
+                    </div>
+                    <h3 class="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">Tired of watery ₹250 iced coffee that tastes like milk?</h3>
+                  </div>
+                  <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-success-container text-on-success-container font-label text-label-md tabular-nums shrink-0">
+                    <span data-design-text-token="label-md">92/100</span>
+                  </span>
+                </div>
+
+                <!-- Hook Card 3 -->
+                <div role="button" tabindex="0" data-hook-id="hook-3" data-hook-caption="Koregaon Park Monsoon Pour-Over + Free Cookie till 6 PM" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="hook-card bg-surface-container-lowest border border-outline-variant rounded-2xl p-lg flex items-center justify-between gap-lg cursor-pointer hover:border-primary transition-colors duration-state-change ease-state-change">
+                  <div class="flex flex-col gap-sm">
+                    <div class="flex items-center gap-sm">
+                      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" class="inline-flex items-center px-md py-xs rounded-full bg-success-container text-on-success-container font-label text-label-md">
+                        <span data-design-text-token="label-md">Local Offer</span>
+                      </span>
+                    </div>
+                    <h3 class="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">Koregaon Park Monsoon Pour-Over + Free Cookie till 6 PM</h3>
+                  </div>
+                  <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-success-container text-on-success-container font-label text-label-md tabular-nums shrink-0">
+                    <span data-design-text-token="label-md">88/100</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Pill Selectors: Script Style, Voice Tone, Visual Theme -->
+            <div class="bg-surface-container-lowest border border-outline-variant rounded-2xl p-xl flex flex-col gap-lg">
+              <div class="flex flex-col gap-sm">
+                <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Script Style</span>
+                <div class="flex flex-wrap items-center gap-sm">
+                  <button type="button" class="pill-btn px-md py-xs rounded-full bg-primary text-on-primary font-label text-label-md">Founder Story</button>
+                  <button type="button" class="pill-btn px-md py-xs rounded-full bg-surface-container-low text-on-surface-variant hover:text-on-surface font-label text-label-md">Product Pour POV</button>
+                  <button type="button" class="pill-btn px-md py-xs rounded-full bg-surface-container-low text-on-surface-variant hover:text-on-surface font-label text-label-md">Customer Reaction</button>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-sm">
+                <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Voice Tone</span>
+                <div class="flex flex-wrap items-center gap-sm">
+                  <button type="button" class="pill-btn px-md py-xs rounded-full bg-primary text-on-primary font-label text-label-md">Warm &amp; Conversational</button>
+                  <button type="button" class="pill-btn px-md py-xs rounded-full bg-surface-container-low text-on-surface-variant hover:text-on-surface font-label text-label-md">High-Energy Reel</button>
+                  <button type="button" class="pill-btn px-md py-xs rounded-full bg-surface-container-low text-on-surface-variant hover:text-on-surface font-label text-label-md">Crisp &amp; Direct</button>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-sm">
+                <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Visual Theme</span>
+                <div class="flex flex-wrap items-center gap-sm">
+                  <button type="button" class="pill-btn px-md py-xs rounded-full bg-primary text-on-primary font-label text-label-md">Monsoon Café</button>
+                  <button type="button" class="pill-btn px-md py-xs rounded-full bg-surface-container-low text-on-surface-variant hover:text-on-surface font-label text-label-md">Minimalist Roastery</button>
+                  <button type="button" class="pill-btn px-md py-xs rounded-full bg-surface-container-low text-on-surface-variant hover:text-on-surface font-label text-label-md">Weekend Brunch</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Editable Timed Scene Script List -->
+            <div class="bg-surface-container-lowest border border-outline-variant rounded-2xl p-xl flex flex-col gap-lg">
+              <div class="flex items-center justify-between">
+                <h2 class="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">Timed Scene Script</h2>
+                <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Total: 0:15s</span>
+              </div>
+
+              <div class="flex flex-col gap-md">
+                <!-- Scene 1 -->
+                <div class="p-md rounded-xl bg-surface border border-outline-variant flex items-start gap-md">
+                  <span class="px-sm py-xs rounded-md bg-primary-container text-primary font-mono text-mono-sm tabular-nums shrink-0" data-design-text-token="mono-sm">0:00–0:03</span>
+                  <div class="flex-1 flex flex-col gap-xs">
+                    <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Scene 1 • Visual Hook</span>
+                    <p contenteditable="true" class="font-body text-body-md text-on-surface-variant focus:outline-none focus:text-on-surface rounded-sm" data-design-text-token="body-md">Close-up of fresh Chikmagalur espresso crema pouring over crystal ice while Pune rain taps the window.</p>
+                  </div>
+                </div>
+
+                <!-- Scene 2 -->
+                <div class="p-md rounded-xl bg-surface border border-outline-variant flex items-start gap-md">
+                  <span class="px-sm py-xs rounded-md bg-surface-container-low text-on-surface-variant font-mono text-mono-sm tabular-nums shrink-0" data-design-text-token="mono-sm">0:03–0:10</span>
+                  <div class="flex-1 flex flex-col gap-xs">
+                    <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Scene 2 • Roast Proof</span>
+                    <p contenteditable="true" class="font-body text-body-md text-on-surface-variant focus:outline-none focus:text-on-surface rounded-sm" data-design-text-token="body-md">We small-batch roast every Tuesday in Koregaon Park—zero bitterness, natural caramel sweetness.</p>
+                  </div>
+                </div>
+
+                <!-- Scene 3 -->
+                <div class="p-md rounded-xl bg-surface border border-outline-variant flex items-start gap-md">
+                  <span class="px-sm py-xs rounded-md bg-success-container text-on-success-container font-mono text-mono-sm tabular-nums shrink-0" data-design-text-token="mono-sm">0:10–0:15</span>
+                  <div class="flex-1 flex flex-col gap-xs">
+                    <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Scene 3 • WhatsApp CTA</span>
+                    <p contenteditable="true" class="font-body text-body-md text-on-surface-variant focus:outline-none focus:text-on-surface rounded-sm" data-design-text-token="body-md">Tap the WhatsApp link to claim your ₹149 Monsoon Tasting Flight before 6 PM today.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </section>
+
+          <!-- Right Column (40% -> 5 of 12 cols): Sticky 9:16 Mobile Reel Preview -->
+          <aside class="col-span-12 lg:col-span-5 lg:sticky lg:top-xl flex flex-col items-center gap-lg">
+            <div class="w-full max-w-[320px] bg-surface-container-lowest border border-outline-variant rounded-2xl p-md shadow-sm flex flex-col gap-md">
+
+              <!-- 9:16 Vertical Mobile Reel Frame -->
+              <div class="relative w-full aspect-[9/16] rounded-xl overflow-hidden bg-on-surface">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAQY63T5Eysl47OHJI4H5kx8NpIV4E1rp66C2w2AqE7DVkvrWBSWGbJJEuvpUkpJWu8CZEqkhJpRgAakEGwWGXDVNRCUqmLt_PrwuCUp3Jc1VFHC0pzodyb8YUoryd3Jg0-6zp1goifpcZcCvuV0OJmeqOxVwDMAez7CF1MjzsBeFSmsQyciaBIPR-Q2sYulpC69QrBD8GfnCPcrAfLv9pvzE9TH4lBXuLgHUO1ar2pLPyAKeYrUI1CQsa-" alt="Katha Coffee Roasters iced pour-over coffee cup ad slide" class="w-full h-full object-cover">
+
+                <!-- Top Reel Progress & Brand Overlay -->
+                <div class="absolute inset-x-0 top-0 p-md flex flex-col gap-sm bg-gradient-to-b from-on-surface/75 to-transparent">
+                  <div class="grid grid-cols-3 gap-xs">
+                    <div class="h-1 rounded-full bg-surface-container-lowest"></div>
+                    <div class="h-1 rounded-full bg-surface-container-lowest/40"></div>
+                    <div class="h-1 rounded-full bg-surface-container-lowest/40"></div>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-sm px-sm py-xs rounded-full bg-on-surface/80">
+                      <span class="w-6 h-6 rounded-full bg-primary text-on-primary font-label text-label-sm flex items-center justify-center">K</span>
+                      <span class="font-label text-label-sm text-on-primary" data-design-text-token="label-sm">@kathacoffeepune</span>
+                    </div>
+                    <span class="px-sm py-xs rounded-full bg-on-surface/80 text-on-primary font-mono text-mono-sm tabular-nums">0:02</span>
+                  </div>
+                </div>
+
+                <!-- Bold Animated Hook Caption Overlay -->
+                <div class="absolute inset-x-0 bottom-0 p-lg bg-gradient-to-t from-on-surface/90 via-on-surface/55 to-transparent flex flex-col gap-md">
+                  <div class="animate-hook-caption bg-surface-container-lowest/95 rounded-xl p-md border border-outline-variant">
+                    <p id="preview-hook-caption" class="font-headline text-title-lg text-on-surface text-center text-balance leading-snug" data-design-text-token="title-lg">
+                      Why 90% of Pune cafés burn their morning espresso beans
+                    </p>
+                  </div>
+                  <div class="flex items-center justify-between text-on-primary">
+                    <span class="px-md py-xs rounded-full bg-primary text-on-primary font-label text-label-md" data-design-text-token="label-md">Order on WhatsApp →</span>
+                    <span class="material-symbols-outlined text-headline-md" aria-hidden="true">favorite</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Stacked Action Buttons Below Phone Frame -->
+              <div class="flex flex-col gap-sm">
+                <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full inline-flex items-center justify-center gap-sm px-lg py-md rounded-lg bg-primary text-on-primary font-label text-label-lg hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-opacity duration-state-change ease-state-change">
+                  <span class="material-symbols-outlined text-title-lg" aria-hidden="true">download</span>
+                  <span data-design-text-token="label-lg">Render &amp; Download 9:16 Video</span>
+                </button>
+
+                <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-xs px-md py-sm rounded-lg bg-surface-container-lowest text-on-surface border border-outline-variant font-label text-label-md hover:bg-surface-container-low transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-md">Open Teleprompter Shoot Guide</span>
+                </button>
+
+                <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-xs px-md py-sm rounded-lg bg-surface-container-lowest text-on-surface border border-outline-variant font-label text-label-md hover:bg-surface-container-low transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-md">Export A/B Hook Variant</span>
+                </button>
+              </div>
+
+            </div>
+          </aside>
+
+        </div>
+      </main>
+
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const hookCards = document.querySelectorAll('.hook-card');
+      const previewCaption = document.getElementById('preview-hook-caption');
+
+      hookCards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          hookCards.forEach(function (c) {
+            c.classList.remove('bg-primary-container', 'border-2', 'border-primary');
+            c.classList.add('bg-surface-container-lowest', 'border', 'border-outline-variant');
+          });
+          card.classList.remove('bg-surface-container-lowest', 'border', 'border-outline-variant');
+          card.classList.add('bg-primary-container', 'border-2', 'border-primary');
+
+          if (previewCaption) {
+            previewCaption.textContent = card.getAttribute('data-hook-caption') || '';
+            previewCaption.parentElement.classList.remove('animate-hook-caption');
+            void previewCaption.parentElement.offsetWidth;
+            previewCaption.parentElement.classList.add('animate-hook-caption');
+          }
+        });
+      });
+
+      const langTabs = document.querySelectorAll('.lang-tab');
+      langTabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          langTabs.forEach(function (t) {
+            t.setAttribute('aria-selected', 'false');
+            t.classList.remove('bg-surface-container-lowest', 'text-primary', 'border', 'border-outline-variant');
+            t.classList.add('text-on-surface-variant');
+          });
+          tab.setAttribute('aria-selected', 'true');
+          tab.classList.remove('text-on-surface-variant');
+          tab.classList.add('bg-surface-container-lowest', 'text-primary', 'border', 'border-outline-variant');
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
