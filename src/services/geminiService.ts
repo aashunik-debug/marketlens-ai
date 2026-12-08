@@ -1,4 +1,5 @@
 import type {
+  AnalyticsKpiSummary,
   BrandDNA,
   BusinessProfile,
   CampaignChannel,
@@ -6,9 +7,13 @@ import type {
   CampaignDurationDays,
   CampaignObjective,
   CampaignPlan,
+  DiagnosticsActionItem,
   GenerateBrandDNAResult,
   GenerateCampaignPlanResult,
+  GenerateDiagnosticsResult,
   GenerateUgcCreativeResult,
+  GrowthDiagnosticsReport,
+  HookComparisonSummary,
   HookType,
   Language,
   ReelDuration,
@@ -1217,5 +1222,230 @@ export async function generateCampaignPlan(
     usedFallback: false,
   };
 }
+
+function buildFallbackGrowthDiagnostics(
+  profile: BusinessProfile,
+  brandDNA: BrandDNA | null,
+  summary: AnalyticsKpiSummary,
+  hookComparison: HookComparisonSummary,
+  language: Language
+): GrowthDiagnosticsReport {
+  const name = profile.businessName.trim() || 'Your Business';
+  const city = profile.cityArea.split(',')[0]?.trim() || profile.cityArea || 'your area';
+  const offer = profile.keyOffer.trim() || 'your core local offer';
+  const weakHook = hookComparison.weakHook || 'Hook B';
+  const winningHook =
+    hookComparison.winningHook === 'Tie' ? 'Hook A' : hookComparison.winningHook;
+  const weakMetrics =
+    weakHook === 'Hook A' ? hookComparison.hookA : hookComparison.hookB;
+  const winMetrics =
+    winningHook === 'Hook A' ? hookComparison.hookA : hookComparison.hookB;
+
+  const weakDropPct = Math.max(
+    10,
+    Math.min(95, Math.round(100 - (weakMetrics.avgRetention3sPct || 38)))
+  );
+  const monthlyCurrentRev = Math.max(
+    summary.totalRevenue,
+    Math.round(summary.totalRevenue * 4)
+  );
+  const monthlyProjectedRev = Math.round(monthlyCurrentRev * 1.24);
+  const leakEstimate = Math.max(
+    4500,
+    Math.round((monthlyProjectedRev - monthlyCurrentRev) * 0.38)
+  );
+  const cplSavings = Math.max(8, Math.round((summary.cpl || 60) * 0.2));
+
+  const loc = (en: string, hinglish: string, hi: string, mr: string): string => {
+    if (language === 'hinglish') return hinglish;
+    if (language === 'hi') return hi;
+    if (language === 'mr') return mr;
+    return en;
+  };
+
+  const weakHookAngle = loc(
+    `Replace ${weakHook}’s slow opener with a 0–3s proof shot for ${offer}`,
+    `${weakHook} ka slow opener hatao — 0–3s direct proof shot dikhao for ${offer}`,
+    `${weakHook} के धीमे शुरुआती 3 सेकंड को ${offer} के सीधे विजुअल प्रूफ से बदलें`,
+    `${weakHook} ची संथ सुरुवात बदलून पहिल्या 3 सेकंदात ${offer} चा थेट व्हिज्युअल प्रूफ दाखवा`
+  );
+
+  const weakHookBrief = loc(
+    `Fix ${weakHook} (${weakMetrics.avgRetention3sPct}% 3s hold) for ${name}: Open with rapid visual proof of ${offer} for ${city} buyers`,
+    `${name} ke ${weakHook} (${weakMetrics.avgRetention3sPct}% 3s hold) ko fix karo: ${city} viewers ke liye ${offer} ka instant 0–3s visual proof`,
+    `${name} का ${weakHook} (${weakMetrics.avgRetention3sPct}% 3s होल्ड) सुधारें: ${city} ग्राहकों के लिए ${offer} का तेज़ 0–3s विजुअल हुक`,
+    `${name} चा ${weakHook} (${weakMetrics.avgRetention3sPct}% 3s होल्ड) सुधारा: ${city} ग्राहकांसाठी ${offer} चा प्रभावी 0–3s व्हिज्युअल हुक`
+  );
+
+  const actions: DiagnosticsActionItem[] = [
+    {
+      priority: 'Priority 1',
+      impactTag: '+1.1x ROAS',
+      title: loc(
+        `Swap ${weakHook} opening 3s`,
+        `${weakHook} ka opening 3s hook badlo`,
+        `${weakHook} के पहले 3 सेकंड बदलें`,
+        `${weakHook} चे पहिले 3 सेकंद बदला`
+      ),
+      fixExplanation: loc(
+        `${weakHook} holds only ${weakMetrics.avgRetention3sPct}% at 3s vs ${winningHook}’s ${winMetrics.avgRetention3sPct}%. Lead immediately with close-up proof of ${offer}.`,
+        `${weakHook} sirf ${weakMetrics.avgRetention3sPct}% viewers rok raha hai vs ${winningHook} (${winMetrics.avgRetention3sPct}%). Seedha ${offer} ke close-up shot se start karo.`,
+        `${weakHook} केवल ${weakMetrics.avgRetention3sPct}% दर्शकों को रोकता है जबकि ${winningHook} ${winMetrics.avgRetention3sPct}% रोकता है। तुरंत ${offer} के क्लोज़-अप से शुरू करें।`,
+        `${weakHook} फक्त ${weakMetrics.avgRetention3sPct}% प्रेक्षक थांबवतो, तर ${winningHook} ${winMetrics.avgRetention3sPct}% थांबवतो. लगेच ${offer} च्या क्लोज-अपने सुरुवात करा.`
+      ),
+      projectedLift: `+${formatINR(Math.round(leakEstimate * 0.95))}/mo`,
+    },
+    {
+      priority: 'Priority 2',
+      impactTag: `-${formatINR(cplSavings)} CPL`,
+      title: loc(
+        `Add bold local captions for ${city}`,
+        `${city} ke muted viewers ke liye bold captions`,
+        `${city} दर्शकों के लिए बोल्ड हिंदी/हिंग्लिश कैप्शन`,
+        `${city} प्रेक्षकांसाठी ठळक मराठी व हिंग्लिश सबटायटल्स`
+      ),
+      fixExplanation: loc(
+        `Most ${city} Reels viewers watch muted. High-contrast on-screen offer text lifts ${summary.ctrPct}% CTR and cuts WhatsApp CPL.`,
+        `${city} mein 70%+ log muted Reels dekhte hain. Bold on-screen offer subtitles se ${summary.ctrPct}% CTR badhega aur CPL kam hoga.`,
+        `${city} में अधिकतर दर्शक बिना आवाज़ के रील देखते हैं। स्पष्ट ऑन-स्क्रीन टेक्स्ट से ${summary.ctrPct}% CTR बढ़ेगा और CPL घटेगा।`,
+        `${city} मधील बहुतांश प्रेक्षक आवाज बंद ठेवून रील्स पाहतात. स्पष्ट ऑन-स्क्रीन मजकुरामुळे ${summary.ctrPct}% CTR वाढेल आणि CPL कमी होईल.`
+      ),
+      projectedLift: `+${formatINR(Math.round(leakEstimate * 0.55))}/mo`,
+    },
+    {
+      priority: 'Priority 3',
+      impactTag: '+19% Orders',
+      title: loc(
+        `Pre-fill WhatsApp offer reply`,
+        `WhatsApp link mein offer message pre-fill karo`,
+        `व्हाट्सऐप लिंक में ऑफर संदेश पहले से भरें`,
+        `व्हॉट्सॲप लिंकमध्ये ऑफर मेसेज प्री-फिल करा`
+      ),
+      fixExplanation: loc(
+        `Your click-to-lead rate is ${summary.clickToLeadPct}%. Pre-populate "${offer}" in the WhatsApp CTA so ${brandDNA?.coreUSP ? 'warm local prospects' : 'buyers'} convert in 1 tap.`,
+        `Aapka click-to-lead rate ${summary.clickToLeadPct}% hai. WhatsApp CTA mein "${offer}" pre-fill karne se drop-off kam hoga aur orders badhenge.`,
+        `आपका क्लिक-टू-लीड रेट ${summary.clickToLeadPct}% है। व्हाट्सऐप CTA में "${offer}" प्री-फिल करने से ग्राहक 1 टैप में ऑर्डर करेंगे।`,
+        `तुमचा क्लिक-टू-लीड दर ${summary.clickToLeadPct}% आहे. व्हॉट्सॲप CTA मध्ये "${offer}" प्री-फिल केल्यास 1 टॅपमध्ये ऑर्डर्स वाढतील.`
+      ),
+      projectedLift: `+${formatINR(Math.round(leakEstimate * 0.48))}/mo`,
+    },
+  ];
+
+  return {
+    bottleneckHeadline: loc(
+      `#1 Funnel Bottleneck: ${weakHook} loses ${weakDropPct}% of ${city} viewers before 0:03 (${weakMetrics.ctrPct}% CTR vs ${winMetrics.ctrPct}% on ${winningHook})`,
+      `#1 Funnel Bottleneck: ${weakHook} mein ${weakDropPct}% ${city} viewers 0:03 se pehle drop ho rahe hain (${weakMetrics.ctrPct}% CTR vs ${winningHook} ka ${winMetrics.ctrPct}%)`,
+      `#1 फ़नल बॉटलनेक: ${weakHook} पहले 3 सेकंड में ${city} के ${weakDropPct}% दर्शकों को खो रहा है (${weakMetrics.ctrPct}% CTR बनाम ${winningHook} का ${winMetrics.ctrPct}%)`,
+      `#1 फनेल बॉटलनेक: ${weakHook} पहिल्या 3 सेकंदात ${city} मधील ${weakDropPct}% प्रेक्षक गमावत आहे (${weakMetrics.ctrPct}% CTR विरुद्ध ${winningHook} चा ${winMetrics.ctrPct}%)`
+    ),
+    bottleneckBadge: `#1 Bottleneck • -${formatINR(leakEstimate)}/mo leak`,
+    projectedMonthlyLiftSummary: loc(
+      `Projected impact: ${formatINR(monthlyCurrentRev)} → ${formatINR(monthlyProjectedRev)} monthly revenue`,
+      `Projected impact: ${formatINR(monthlyCurrentRev)} → ${formatINR(monthlyProjectedRev)} monthly revenue`,
+      `अनुमानित प्रभाव: ${formatINR(monthlyCurrentRev)} → ${formatINR(monthlyProjectedRev)} मासिक रेवेन्यू`,
+      `अंदाजित प्रभाव: ${formatINR(monthlyCurrentRev)} → ${formatINR(monthlyProjectedRev)} मासिक उत्पन्न`
+    ),
+    actions,
+    weakHookBrief,
+    weakHookAngle,
+    generatedAt: new Date().toISOString(),
+    language,
+    source: 'fallback',
+  };
+}
+
+export function buildInitialGrowthDiagnostics(
+  profile: BusinessProfile,
+  brandDNA: BrandDNA | null,
+  summary: AnalyticsKpiSummary,
+  hookComparison: HookComparisonSummary,
+  language: Language
+): GrowthDiagnosticsReport {
+  return buildFallbackGrowthDiagnostics(
+    profile,
+    brandDNA,
+    summary,
+    hookComparison,
+    language
+  );
+}
+
+function sanitizeGrowthDiagnostics(
+  raw: Partial<GrowthDiagnosticsReport>,
+  fallback: GrowthDiagnosticsReport
+): GrowthDiagnosticsReport {
+  const priorities: Array<'Priority 1' | 'Priority 2' | 'Priority 3'> = [
+    'Priority 1',
+    'Priority 2',
+    'Priority 3',
+  ];
+
+  const actions: DiagnosticsActionItem[] = priorities.map((priorityLabel, idx) => {
+    const candidate = Array.isArray(raw.actions) ? raw.actions[idx] : undefined;
+    const fb = fallback.actions[idx];
+    return {
+      priority: priorityLabel,
+      impactTag: candidate?.impactTag?.trim() || fb.impactTag,
+      title: candidate?.title?.trim() || fb.title,
+      fixExplanation: candidate?.fixExplanation?.trim() || fb.fixExplanation,
+      projectedLift: candidate?.projectedLift?.trim() || fb.projectedLift,
+    };
+  });
+
+  return {
+    bottleneckHeadline:
+      raw.bottleneckHeadline?.trim() || fallback.bottleneckHeadline,
+    bottleneckBadge: raw.bottleneckBadge?.trim() || fallback.bottleneckBadge,
+    projectedMonthlyLiftSummary:
+      raw.projectedMonthlyLiftSummary?.trim() ||
+      fallback.projectedMonthlyLiftSummary,
+    actions,
+    weakHookBrief: raw.weakHookBrief?.trim() || fallback.weakHookBrief,
+    weakHookAngle: raw.weakHookAngle?.trim() || fallback.weakHookAngle,
+    generatedAt: new Date().toISOString(),
+    language: fallback.language,
+    source: 'gemini',
+  };
+}
+
+export async function generateGrowthDiagnostics(
+  profile: BusinessProfile,
+  brandDNA: BrandDNA | null,
+  summary: AnalyticsKpiSummary,
+  hookComparison: HookComparisonSummary,
+  language: Language
+): Promise<GenerateDiagnosticsResult> {
+  const fallback = buildFallbackGrowthDiagnostics(
+    profile,
+    brandDNA,
+    summary,
+    hookComparison,
+    language
+  );
+
+  const result = await postGeminiWithFallback<{
+    report?: Partial<GrowthDiagnosticsReport>;
+  }>('/api/growth-diagnostics', {
+    profile,
+    brandDNA,
+    summary,
+    hookComparison,
+    language,
+  });
+
+  if (!result.ok || !result.data?.report) {
+    return {
+      report: fallback,
+      usedFallback: true,
+      notice: CLEAN_BUSY_NOTICE,
+    };
+  }
+
+  return {
+    report: sanitizeGrowthDiagnostics(result.data.report, fallback),
+    usedFallback: false,
+  };
+}
+
 
 

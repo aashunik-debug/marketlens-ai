@@ -225,3 +225,115 @@ export interface BudgetAllocationResult {
   estimatedCPL: number;
 }
 
+// Phase 4: Campaign Analytics & AI Growth Diagnostics Types
+export type HookVariant = 'Hook A' | 'Hook B';
+
+export interface CampaignResultRow {
+  id: string;
+  date: string;
+  hookVariant: HookVariant;
+  spend: number;
+  impressions: number;
+  retention3sPct: number;
+  clicks: number;
+  leads: number;
+  orders: number;
+  revenue: number;
+}
+
+export interface AnalyticsKpiSummary {
+  totalSpend: number;
+  totalRevenue: number;
+  totalImpressions: number;
+  totalClicks: number;
+  totalLeads: number;
+  totalOrders: number;
+  roas: number;
+  cpl: number;
+  ctrPct: number;
+  clickToLeadPct: number;
+  leadToOrderPct: number;
+  conversionRatePct: number;
+  avgRetention3sPct: number;
+  worstDropOffStage: string;
+}
+
+export interface FunnelStageDatum {
+  stage: string;
+  shortLabel: string;
+  count: number;
+  visualScore: number;
+  shareOfTopPct: number;
+  conversionFromPrevPct: number;
+  dropOffFromPrevPct: number;
+  barColor: string;
+  subLabel: string;
+}
+
+export interface HookVariantMetrics {
+  variant: HookVariant;
+  rows: number;
+  spend: number;
+  revenue: number;
+  impressions: number;
+  clicks: number;
+  leads: number;
+  orders: number;
+  avgRetention3sPct: number;
+  ctrPct: number;
+  roas: number;
+  cpl: number;
+}
+
+export interface HookComparisonSummary {
+  hookA: HookVariantMetrics;
+  hookB: HookVariantMetrics;
+  winningHook: HookVariant | 'Tie';
+  weakHook: HookVariant | null;
+  retentionDeltaPct: number;
+  ctrDeltaPct: number;
+}
+
+export interface DailySpendRevenuePoint {
+  date: string;
+  label: string;
+  spend: number;
+  revenue: number;
+  roas: number;
+  leads: number;
+  orders: number;
+}
+
+export interface CsvParseResult {
+  ok: boolean;
+  rows: CampaignResultRow[];
+  errors: string[];
+}
+
+export interface DiagnosticsActionItem {
+  priority: 'Priority 1' | 'Priority 2' | 'Priority 3';
+  impactTag: string;
+  title: string;
+  fixExplanation: string;
+  projectedLift: string;
+}
+
+export interface GrowthDiagnosticsReport {
+  bottleneckHeadline: string;
+  bottleneckBadge: string;
+  projectedMonthlyLiftSummary: string;
+  actions: DiagnosticsActionItem[];
+  weakHookBrief: string;
+  weakHookAngle: string;
+  generatedAt: string;
+  language: Language;
+  source: 'gemini' | 'fallback';
+}
+
+export interface GenerateDiagnosticsResult {
+  report: GrowthDiagnosticsReport;
+  usedFallback: boolean;
+  notice?: string;
+}
+
+

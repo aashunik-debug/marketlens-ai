@@ -1,7 +1,30 @@
-import type { ProductImage } from '../types';
+import type {
+  AnalyticsKpiSummary,
+  BusinessProfile,
+  CampaignResultRow,
+  CsvParseResult,
+  DailySpendRevenuePoint,
+  FunnelStageDatum,
+  HookComparisonSummary,
+  HookVariant,
+  HookVariantMetrics,
+  ProductImage,
+} from '../types';
 
 export const MAX_PRODUCT_IMAGES = 5;
 export const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+
+export function safeDivide(numerator: number, denominator: number): number {
+  if (
+    !Number.isFinite(numerator) ||
+    !Number.isFinite(denominator) ||
+    denominator <= 0
+  ) {
+    return 0;
+  }
+  const result = numerator / denominator;
+  return Number.isFinite(result) ? result : 0;
+}
 
 export function formatINR(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
@@ -18,18 +41,762 @@ export function formatIndianNumber(value: number): string {
 }
 
 export function calculateROAS(revenue: number, spend: number): number {
-  if (spend <= 0) return 0;
-  return Number((revenue / spend).toFixed(2));
+  const ratio = safeDivide(revenue, spend);
+  return Number(ratio.toFixed(2));
 }
 
 export function calculateCPL(spend: number, leads: number): number {
-  if (leads <= 0) return 0;
-  return Math.round(spend / leads);
+  return Math.round(safeDivide(spend, leads));
 }
 
 export function calculateCTR(clicks: number, impressions: number): number {
-  if (impressions <= 0) return 0;
-  return Number(((clicks / impressions) * 100).toFixed(1));
+  return Number((safeDivide(clicks, impressions) * 100).toFixed(1));
+}
+
+export function calculateConversionRate(orders: number, clicks: number): number {
+  return Number((safeDivide(orders, clicks) * 100).toFixed(1));
+}
+
+export function computeAnalyticsSummary(
+  rows: CampaignResultRow[]
+): AnalyticsKpiSummary {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return {
+      totalSpend: 0,
+      totalRevenue: 0,
+      totalImpressions: 0,
+      totalClicks: 0,
+      totalLeads: 0,
+      totalOrders: 0,
+      roas: 0,
+      cpl: 0,
+      ctrPct: 0,
+      clickToLeadPct: 0,
+      leadToOrderPct: 0,
+      conversionRatePct: 0,
+      avgRetention3sPct: 0,
+      worstDropOffStage: 'No Data Yet',
+    };
+  }
+
+  let totalSpend = 0;
+  let totalRevenue = 0;
+  let totalImpressions = 0;
+  let totalClicks = 0;
+  let totalLeads = 0;
+  let totalOrders = 0;
+  let weightedRetentionSum = 0;
+  let simpleRetentionSum = 0;
+
+  for (const row of rows) {
+    const spend = Number.isFinite(row.spend) ? Math.max(0, row.spend) : 0;
+    const revenue = Number.isFinite(row.revenue) ? Math.max(0, row.revenue) : 0;
+    const impressions = Number.isFinite(row.impressions)
+      ? Math.max(0, row.impressions)
+      : 0;
+    const clicks = Number.isFinite(row.clicks) ? Math.max(0, row.clicks) : 0;
+    const leads = Number.isFinite(row.leads) ? Math.max(0, row.leads) : 0;
+    const orders = Number.isFinite(row.orders) ? Math.max(0, row.orders) : 0;
+    const retention = Number.isFinite(row.retention3sPct)
+      ? Math.min(100, Math.max(0, row.retention3sPct))
+      : 0;
+
+    totalSpend += spend;
+    totalRevenue += revenue;
+    totalImpressions += impressions;
+    totalClicks += clicks;
+    totalLeads += leads;
+    totalOrders += orders;
+    weightedRetentionSum += retention * impressions;
+    simpleRetentionSum += retention;
+  }
+
+  const roas = calculateROAS(totalRevenue, totalSpend);
+  const cpl = calculateCPL(totalSpend, totalLeads);
+  const ctrPct = calculateCTR(totalClicks, totalImpressions);
+  const clickToLeadPct = Number(
+    (safeDivide(totalLeads, totalClicks) * 100).toFixed(1)
+  );
+  const leadToOrderPct = Number(
+    (safeDivide(totalOrders, totalLeads) * 100).toFixed(1)
+  );
+  const conversionRatePct = calculateConversionRate(totalOrders, totalClicks);
+  const avgRetention3sPct = Number(
+    (totalImpressions > 0
+      ? safeDivide(weightedRetentionSum, totalImpressions)
+      : safeDivide(simpleRetentionSum, rows.length)
+    ).toFixed(1)
+  );
+
+  // Identify largest bottleneck stage relative to Indian SMB benchmarks
+  let worstDropOffStage = 'Healthy Funnel';
+  if (totalImpressions === 0) {
+    worstDropOffStage = 'No Impressions';
+  } else if (ctrPct < 5.5) {
+    worstDropOffStage = 'Drop-off at Clicks';
+  } else if (clickToLeadPct < 10) {
+    worstDropOffStage = 'Drop-off at WhatsApp';
+  } else if (leadToOrderPct < 28) {
+    worstDropOffStage = 'Drop-off at Orders';
+  } else {
+    worstDropOffStage = 'Drop-off at Clicks';
+  }
+
+  return {
+    totalSpend: Math.round(totalSpend),
+    totalRevenue: Math.round(totalRevenue),
+    totalImpressions: Math.round(totalImpressions),
+    totalClicks: Math.round(totalClicks),
+    totalLeads: Math.round(totalLeads),
+    totalOrders: Math.round(totalOrders),
+    roas,
+    cpl,
+    ctrPct,
+    clickToLeadPct,
+    leadToOrderPct,
+    conversionRatePct,
+    avgRetention3sPct,
+    worstDropOffStage,
+  };
+}
+
+export function computeFunnelStages(
+  summary: AnalyticsKpiSummary
+): FunnelStageDatum[] {
+  const imp = summary.totalImpressions;
+  const clk = summary.totalClicks;
+  const leads = summary.totalLeads;
+  const orders = summary.totalOrders;
+
+  const impShare = imp > 0 ? 100 : 0;
+  const clkShare = Number((safeDivide(clk, imp) * 100).toFixed(1));
+  const leadShare = Number((safeDivide(leads, imp) * 100).toFixed(2));
+  const orderShare = Number((safeDivide(orders, imp) * 100).toFixed(2));
+
+  // Log-proportioned visual bar widths (18..100) so Orders remain clearly readable next to Impressions
+  const toVisualScore = (count: number, maxCount: number): number => {
+    if (count <= 0 || maxCount <= 0) return 0;
+    const ratio = Math.log10(count + 1) / Math.log10(maxCount + 1);
+    return Math.max(12, Math.min(100, Math.round(ratio * 100)));
+  };
+
+  return [
+    {
+      stage: '1. Impressions',
+      shortLabel: 'Impressions',
+      count: imp,
+      visualScore: imp > 0 ? 100 : 0,
+      shareOfTopPct: impShare,
+      conversionFromPrevPct: imp > 0 ? 100 : 0,
+      dropOffFromPrevPct: 0,
+      barColor: '#4F46E5',
+      subLabel: '100% reach baseline',
+    },
+    {
+      stage: '2. Reel Link Clicks',
+      shortLabel: 'Link Clicks',
+      count: clk,
+      visualScore: toVisualScore(clk, imp),
+      shareOfTopPct: clkShare,
+      conversionFromPrevPct: summary.ctrPct,
+      dropOffFromPrevPct:
+        imp > 0 ? Number(Math.max(0, 100 - summary.ctrPct).toFixed(1)) : 0,
+      barColor: '#F59E0B',
+      subLabel: `${summary.ctrPct}% CTR`,
+    },
+    {
+      stage: '3. WhatsApp Leads',
+      shortLabel: 'WA Leads',
+      count: leads,
+      visualScore: toVisualScore(leads, imp),
+      shareOfTopPct: leadShare,
+      conversionFromPrevPct: summary.clickToLeadPct,
+      dropOffFromPrevPct:
+        clk > 0
+          ? Number(Math.max(0, 100 - summary.clickToLeadPct).toFixed(1))
+          : 0,
+      barColor: '#4F46E5',
+      subLabel: `${summary.clickToLeadPct}% of clicks`,
+    },
+    {
+      stage: '4. Completed Orders',
+      shortLabel: 'Orders',
+      count: orders,
+      visualScore: toVisualScore(orders, imp),
+      shareOfTopPct: orderShare,
+      conversionFromPrevPct: summary.leadToOrderPct,
+      dropOffFromPrevPct:
+        leads > 0
+          ? Number(Math.max(0, 100 - summary.leadToOrderPct).toFixed(1))
+          : 0,
+      barColor: '#10B981',
+      subLabel: `${summary.leadToOrderPct}% close rate`,
+    },
+  ];
+}
+
+function summarizeHookVariant(
+  rows: CampaignResultRow[],
+  variant: HookVariant
+): HookVariantMetrics {
+  const subset = rows.filter((r) => r.hookVariant === variant);
+  if (subset.length === 0) {
+    return {
+      variant,
+      rows: 0,
+      spend: 0,
+      revenue: 0,
+      impressions: 0,
+      clicks: 0,
+      leads: 0,
+      orders: 0,
+      avgRetention3sPct: 0,
+      ctrPct: 0,
+      roas: 0,
+      cpl: 0,
+    };
+  }
+
+  let spend = 0;
+  let revenue = 0;
+  let impressions = 0;
+  let clicks = 0;
+  let leads = 0;
+  let orders = 0;
+  let weightedRet = 0;
+  let simpleRet = 0;
+
+  for (const r of subset) {
+    spend += Math.max(0, r.spend);
+    revenue += Math.max(0, r.revenue);
+    impressions += Math.max(0, r.impressions);
+    clicks += Math.max(0, r.clicks);
+    leads += Math.max(0, r.leads);
+    orders += Math.max(0, r.orders);
+    weightedRet += Math.min(100, Math.max(0, r.retention3sPct)) * Math.max(0, r.impressions);
+    simpleRet += Math.min(100, Math.max(0, r.retention3sPct));
+  }
+
+  const avgRetention3sPct = Number(
+    (impressions > 0
+      ? safeDivide(weightedRet, impressions)
+      : safeDivide(simpleRet, subset.length)
+    ).toFixed(1)
+  );
+
+  return {
+    variant,
+    rows: subset.length,
+    spend: Math.round(spend),
+    revenue: Math.round(revenue),
+    impressions: Math.round(impressions),
+    clicks: Math.round(clicks),
+    leads: Math.round(leads),
+    orders: Math.round(orders),
+    avgRetention3sPct,
+    ctrPct: calculateCTR(clicks, impressions),
+    roas: calculateROAS(revenue, spend),
+    cpl: calculateCPL(spend, leads),
+  };
+}
+
+export function computeHookComparison(
+  rows: CampaignResultRow[]
+): HookComparisonSummary {
+  const hookA = summarizeHookVariant(rows, 'Hook A');
+  const hookB = summarizeHookVariant(rows, 'Hook B');
+
+  const scoreA = hookA.avgRetention3sPct * 0.55 + hookA.ctrPct * 4.5 + hookA.roas * 6;
+  const scoreB = hookB.avgRetention3sPct * 0.55 + hookB.ctrPct * 4.5 + hookB.roas * 6;
+
+  let winningHook: HookVariant | 'Tie' = 'Tie';
+  let weakHook: HookVariant | null = null;
+
+  if (hookA.rows === 0 && hookB.rows === 0) {
+    winningHook = 'Tie';
+    weakHook = null;
+  } else if (hookB.rows === 0) {
+    winningHook = 'Hook A';
+    weakHook = 'Hook B';
+  } else if (hookA.rows === 0) {
+    winningHook = 'Hook B';
+    weakHook = 'Hook A';
+  } else if (Math.abs(scoreA - scoreB) < 0.5) {
+    winningHook = 'Tie';
+    weakHook = hookA.avgRetention3sPct <= hookB.avgRetention3sPct ? 'Hook A' : 'Hook B';
+  } else if (scoreA > scoreB) {
+    winningHook = 'Hook A';
+    weakHook = 'Hook B';
+  } else {
+    winningHook = 'Hook B';
+    weakHook = 'Hook A';
+  }
+
+  const retentionDeltaPct = Number(
+    Math.abs(hookA.avgRetention3sPct - hookB.avgRetention3sPct).toFixed(1)
+  );
+  const ctrDeltaPct = Number(Math.abs(hookA.ctrPct - hookB.ctrPct).toFixed(1));
+
+  return {
+    hookA,
+    hookB,
+    winningHook,
+    weakHook,
+    retentionDeltaPct,
+    ctrDeltaPct,
+  };
+}
+
+function formatShortDateLabel(rawDate: string): string {
+  const parsed = new Date(rawDate);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+    });
+  }
+  return rawDate;
+}
+
+export function computeDailySpendRevenue(
+  rows: CampaignResultRow[]
+): DailySpendRevenuePoint[] {
+  const byDate = new Map<
+    string,
+    { spend: number; revenue: number; leads: number; orders: number }
+  >();
+
+  for (const row of rows) {
+    const key = row.date.trim() || 'Unknown';
+    const curr = byDate.get(key) ?? { spend: 0, revenue: 0, leads: 0, orders: 0 };
+    curr.spend += Math.max(0, row.spend);
+    curr.revenue += Math.max(0, row.revenue);
+    curr.leads += Math.max(0, row.leads);
+    curr.orders += Math.max(0, row.orders);
+    byDate.set(key, curr);
+  }
+
+  return Array.from(byDate.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, agg]) => ({
+      date,
+      label: formatShortDateLabel(date),
+      spend: Math.round(agg.spend),
+      revenue: Math.round(agg.revenue),
+      roas: calculateROAS(agg.revenue, agg.spend),
+      leads: Math.round(agg.leads),
+      orders: Math.round(agg.orders),
+    }));
+}
+
+export function buildSampleCampaignRows(
+  profile: BusinessProfile
+): CampaignResultRow[] {
+  const nameLower = (profile.businessName || '').toLowerCase();
+  const monthly = Math.max(4000, profile.monthlyBudget || 8000);
+  // Scale 7-day sample spend naturally (~25% of monthly budget, or preset-realistic scale)
+  const weeklyBudget = nameLower.includes('katha')
+    ? 12400
+    : nameLower.includes('zari')
+      ? 18200
+      : nameLower.includes('ironpulse')
+        ? 14800
+        : Math.max(3500, Math.round(monthly * 0.45));
+
+  const aov = nameLower.includes('katha')
+    ? 640
+    : nameLower.includes('zari')
+      ? 2450
+      : nameLower.includes('ironpulse')
+        ? 1850
+        : 950;
+
+  // Build 7 consecutive dates ending yesterday
+  const dates: string[] = [];
+  const base = new Date();
+  base.setHours(0, 0, 0, 0);
+  for (let offset = 7; offset >= 1; offset--) {
+    const d = new Date(base);
+    d.setDate(base.getDate() - offset);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    dates.push(`${yyyy}-${mm}-${dd}`);
+  }
+
+  // Daily spend weights (Fri-Sun ramp)
+  const dayWeights = [0.11, 0.12, 0.13, 0.14, 0.16, 0.18, 0.16];
+  const hookARetentions = [61, 63, 64, 65, 66, 68, 65];
+  const hookBRetentions = [35, 37, 36, 39, 40, 41, 38];
+  const hookACtrs = [0.068, 0.071, 0.074, 0.072, 0.078, 0.082, 0.075];
+  const hookBCtrs = [0.032, 0.034, 0.031, 0.036, 0.038, 0.039, 0.035];
+
+  const rows: CampaignResultRow[] = [];
+
+  dates.forEach((date, idx) => {
+    const daySpend = weeklyBudget * dayWeights[idx];
+    const spendA = Math.round(daySpend * 0.56);
+    const spendB = Math.round(daySpend * 0.44);
+
+    // Hook A: High-retention winning hook
+    const impA = Math.round(spendA * 7.8);
+    const clicksA = Math.max(12, Math.round(impA * hookACtrs[idx]));
+    const leadsA = Math.max(3, Math.round(clicksA * 0.115));
+    const ordersA = Math.max(1, Math.round(leadsA * 0.36));
+    const revA = Math.max(
+      Math.round(spendA * 4.4),
+      Math.round(ordersA * aov)
+    );
+
+    // Hook B: Weak opening 0-3s hook (clear bottleneck)
+    const impB = Math.round(spendB * 7.1);
+    const clicksB = Math.max(6, Math.round(impB * hookBCtrs[idx]));
+    const leadsB = Math.max(1, Math.round(clicksB * 0.072));
+    const ordersB = Math.max(1, Math.round(leadsB * 0.24));
+    const revB = Math.max(
+      Math.round(spendB * 1.45),
+      Math.round(ordersB * aov * 0.72)
+    );
+
+    rows.push({
+      id: `sample-${date}-A`,
+      date,
+      hookVariant: 'Hook A',
+      spend: spendA,
+      impressions: impA,
+      retention3sPct: hookARetentions[idx],
+      clicks: clicksA,
+      leads: leadsA,
+      orders: ordersA,
+      revenue: revA,
+    });
+
+    rows.push({
+      id: `sample-${date}-B`,
+      date,
+      hookVariant: 'Hook B',
+      spend: spendB,
+      impressions: impB,
+      retention3sPct: hookBRetentions[idx],
+      clicks: clicksB,
+      leads: leadsB,
+      orders: ordersB,
+      revenue: revB,
+    });
+  });
+
+  return rows;
+}
+
+export const SAMPLE_CSV_HEADERS = [
+  'Date',
+  'Hook Variant',
+  'Spend',
+  'Impressions',
+  '3-Sec Retention %',
+  'Reel Link Clicks',
+  'WhatsApp Leads',
+  'Completed Orders',
+  'Revenue',
+] as const;
+
+export function generateSampleCampaignCsv(profile: BusinessProfile): string {
+  const rows = buildSampleCampaignRows(profile);
+  const lines = [
+    SAMPLE_CSV_HEADERS.join(','),
+    ...rows.map((r) =>
+      [
+        r.date,
+        r.hookVariant,
+        r.spend,
+        r.impressions,
+        r.retention3sPct,
+        r.clicks,
+        r.leads,
+        r.orders,
+        r.revenue,
+      ].join(',')
+    ),
+  ];
+  return lines.join('\n');
+}
+
+export interface ManualRowValidationResult {
+  ok: boolean;
+  row?: CampaignResultRow;
+  error?: string;
+}
+
+function parseNonNegativeNumber(raw: string | number): number | null {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw < 0) return null;
+    return raw;
+  }
+  const cleaned = raw.replace(/[₹,%\s]/g, '').trim();
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return num;
+}
+
+function normalizeHookVariant(raw: string): HookVariant | null {
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'hook a' || lower === 'a' || lower === 'variant a') {
+    return 'Hook A';
+  }
+  if (lower === 'hook b' || lower === 'b' || lower === 'variant b') {
+    return 'Hook B';
+  }
+  return null;
+}
+
+export function validateManualCampaignRow(input: {
+  date: string;
+  hookVariant: string;
+  spend: string;
+  impressions: string;
+  retention3sPct: string;
+  clicks: string;
+  leads: string;
+  orders: string;
+  revenue: string;
+}): ManualRowValidationResult {
+  const date = input.date.trim();
+  if (!date) {
+    return { ok: false, error: 'Please enter a valid campaign date.' };
+  }
+
+  const hookVariant = normalizeHookVariant(input.hookVariant);
+  if (!hookVariant) {
+    return { ok: false, error: 'Hook Variant must be "Hook A" or "Hook B".' };
+  }
+
+  const spend = parseNonNegativeNumber(input.spend);
+  const impressions = parseNonNegativeNumber(input.impressions);
+  const retention3sPct = parseNonNegativeNumber(input.retention3sPct);
+  const clicks = parseNonNegativeNumber(input.clicks);
+  const leads = parseNonNegativeNumber(input.leads);
+  const orders = parseNonNegativeNumber(input.orders);
+  const revenue = parseNonNegativeNumber(input.revenue);
+
+  if (
+    spend === null ||
+    impressions === null ||
+    retention3sPct === null ||
+    clicks === null ||
+    leads === null ||
+    orders === null ||
+    revenue === null
+  ) {
+    return {
+      ok: false,
+      error: 'All numeric fields must be valid non-negative numbers (no NaN or negatives).',
+    };
+  }
+
+  if (retention3sPct > 100) {
+    return {
+      ok: false,
+      error: '3-Sec Hook Retention % must be between 0 and 100.',
+    };
+  }
+
+  if (clicks > impressions && impressions > 0) {
+    return {
+      ok: false,
+      error: 'Reel Link Clicks cannot exceed total Impressions.',
+    };
+  }
+
+  return {
+    ok: true,
+    row: {
+      id: `manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date,
+      hookVariant,
+      spend: Math.round(spend),
+      impressions: Math.round(impressions),
+      retention3sPct: Number(retention3sPct.toFixed(1)),
+      clicks: Math.round(clicks),
+      leads: Math.round(leads),
+      orders: Math.round(orders),
+      revenue: Math.round(revenue),
+    },
+  };
+}
+
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+const HEADER_ALIASES: Record<
+  | 'date'
+  | 'hookVariant'
+  | 'spend'
+  | 'impressions'
+  | 'retention3sPct'
+  | 'clicks'
+  | 'leads'
+  | 'orders'
+  | 'revenue',
+  string[]
+> = {
+  date: ['date', 'day', 'campaign date'],
+  hookVariant: ['hook variant', 'hook', 'variant'],
+  spend: ['spend', 'spend (inr)', 'spend inr', 'spend ₹', 'ad spend'],
+  impressions: ['impressions', 'views', 'reach'],
+  retention3sPct: [
+    '3-sec retention %',
+    '3-sec hook retention %',
+    '3s retention %',
+    '3-sec retention',
+    'retention %',
+    'retention',
+  ],
+  clicks: ['reel link clicks', 'link clicks', 'clicks'],
+  leads: ['whatsapp leads', 'leads', 'wa leads'],
+  orders: ['completed orders', 'orders', 'conversions'],
+  revenue: ['revenue', 'revenue (inr)', 'revenue inr', 'revenue ₹', 'sales'],
+};
+
+const FRIENDLY_HEADER_NAMES: Record<keyof typeof HEADER_ALIASES, string> = {
+  date: 'Date',
+  hookVariant: 'Hook Variant',
+  spend: 'Spend',
+  impressions: 'Impressions',
+  retention3sPct: '3-Sec Retention %',
+  clicks: 'Reel Link Clicks',
+  leads: 'WhatsApp Leads',
+  orders: 'Completed Orders',
+  revenue: 'Revenue',
+};
+
+export function parseCampaignCsv(csvText: string): CsvParseResult {
+  const normalized = (csvText || '').replace(/^\uFEFF/, '').trim();
+  if (!normalized) {
+    return {
+      ok: false,
+      rows: [],
+      errors: ['CSV file is empty. Upload a file with headers and at least one data row.'],
+    };
+  }
+
+  const lines = normalized
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  if (lines.length < 2) {
+    return {
+      ok: false,
+      rows: [],
+      errors: ['CSV must include a header row and at least one campaign result row.'],
+    };
+  }
+
+  const rawHeaders = splitCsvLine(lines[0]).map((h) => h.toLowerCase().trim());
+  const columnMap: Partial<Record<keyof typeof HEADER_ALIASES, number>> = {};
+  const missingHeaders: string[] = [];
+
+  (Object.keys(HEADER_ALIASES) as Array<keyof typeof HEADER_ALIASES>).forEach(
+    (key) => {
+      const idx = rawHeaders.findIndex((h) => HEADER_ALIASES[key].includes(h));
+      if (idx === -1) {
+        missingHeaders.push(FRIENDLY_HEADER_NAMES[key]);
+      } else {
+        columnMap[key] = idx;
+      }
+    }
+  );
+
+  if (missingHeaders.length > 0) {
+    return {
+      ok: false,
+      rows: [],
+      errors: [
+        `Missing required CSV header(s): ${missingHeaders.join(', ')}. Download the Sample CSV for the exact template.`,
+      ],
+    };
+  }
+
+  const rows: CampaignResultRow[] = [];
+  const errors: string[] = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    const lineNo = i + 1;
+    const cells = splitCsvLine(lines[i]);
+    if (cells.length < rawHeaders.length) {
+      errors.push(
+        `Row ${lineNo}: Malformed CSV row (expected ${rawHeaders.length} columns, got ${cells.length}).`
+      );
+      continue;
+    }
+
+    const validated = validateManualCampaignRow({
+      date: cells[columnMap.date!] ?? '',
+      hookVariant: cells[columnMap.hookVariant!] ?? '',
+      spend: cells[columnMap.spend!] ?? '',
+      impressions: cells[columnMap.impressions!] ?? '',
+      retention3sPct: cells[columnMap.retention3sPct!] ?? '',
+      clicks: cells[columnMap.clicks!] ?? '',
+      leads: cells[columnMap.leads!] ?? '',
+      orders: cells[columnMap.orders!] ?? '',
+      revenue: cells[columnMap.revenue!] ?? '',
+    });
+
+    if (!validated.ok || !validated.row) {
+      errors.push(`Row ${lineNo}: ${validated.error || 'Invalid row values.'}`);
+      continue;
+    }
+
+    rows.push({
+      ...validated.row,
+      id: `csv-${lineNo}-${Date.now()}`,
+    });
+  }
+
+  if (errors.length > 0) {
+    return {
+      ok: false,
+      rows: [],
+      errors: errors.slice(0, 5),
+    };
+  }
+
+  if (rows.length === 0) {
+    return {
+      ok: false,
+      rows: [],
+      errors: ['No valid data rows were found in the uploaded CSV.'],
+    };
+  }
+
+  return {
+    ok: true,
+    rows,
+    errors: [],
+  };
 }
 
 export function normalizeHex(hex: string, fallback = '#4F46E5'): string {
@@ -170,3 +937,4 @@ export function createBrandedSvgCardDataUrl(spec: BrandedCardSpec): string {
 
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
+

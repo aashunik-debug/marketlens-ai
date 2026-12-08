@@ -584,6 +584,143 @@ Requirements:
     }
   });
 
+  app.post('/api/growth-diagnostics', async (req, res) => {
+    try {
+      const {
+        profile,
+        brandDNA,
+        summary,
+        hookComparison,
+        language = 'en',
+        preferredModel,
+      } = req.body ?? {};
+
+      if (!profile || !profile.businessName || !summary || !hookComparison) {
+        return res.status(400).json({
+          error: 'Business profile, deterministic KPI summary, and hook comparison are required.',
+        });
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          error: 'Live AI servers are busy',
+          code: 'MISSING_API_KEY',
+        });
+      }
+
+      const langDirective = LANGUAGE_INSTRUCTIONS[language] || LANGUAGE_INSTRUCTIONS.en;
+      const hookA = hookComparison.hookA || {};
+      const hookB = hookComparison.hookB || {};
+      const weakHook = hookComparison.weakHook || 'Hook B';
+      const winningHook = hookComparison.winningHook || 'Hook A';
+
+      const prompt = `You are MarketLens AI’s senior ROI Coach & Performance Marketing Strategist for Indian SMBs.
+
+Analyze these VERIFIED, DETERMINISTIC campaign metrics (do NOT invent or recalculate different totals — reference these exact numbers):
+- Business: ${profile.businessName} (${profile.category || 'Local SMB'}) in ${profile.cityArea || 'India'}
+- Target Audience: ${profile.targetAudience || 'Local buyers'}
+- Key Offer: ${profile.keyOffer || 'Introductory local offer'}
+- Brand Core USP: ${brandDNA?.coreUSP || ''}
+- Total Spend: ₹${Number(summary.totalSpend || 0).toLocaleString('en-IN')}
+- Total Revenue: ₹${Number(summary.totalRevenue || 0).toLocaleString('en-IN')}
+- ROAS: ${Number(summary.roas || 0).toFixed(2)}x
+- Total Impressions: ${Number(summary.totalImpressions || 0).toLocaleString('en-IN')}
+- Total Reel Link Clicks: ${Number(summary.totalClicks || 0).toLocaleString('en-IN')} (${summary.ctrPct}% CTR)
+- Total WhatsApp Leads: ${Number(summary.totalLeads || 0).toLocaleString('en-IN')} (CPL ₹${Number(summary.cpl || 0).toLocaleString('en-IN')})
+- Total Completed Orders: ${Number(summary.totalOrders || 0).toLocaleString('en-IN')} (Conv. Rate ${summary.conversionRatePct}% of clicks, ${summary.leadToOrderPct}% lead close)
+- Detected Funnel Drop-off: ${summary.worstDropOffStage || 'Drop-off at Clicks'}
+
+Hook A vs Hook B Performance:
+- Hook A: ${hookA.avgRetention3sPct ?? 0}% 3-sec retention, ${hookA.ctrPct ?? 0}% CTR, ${hookA.roas ?? 0}x ROAS, ₹${hookA.cpl ?? 0} CPL
+- Hook B: ${hookB.avgRetention3sPct ?? 0}% 3-sec retention, ${hookB.ctrPct ?? 0}% CTR, ${hookB.roas ?? 0}x ROAS, ₹${hookB.cpl ?? 0} CPL
+- Winning Hook: ${winningHook} | Weak Hook: ${weakHook}
+
+Language Directive: ${langDirective}
+
+Return strictly valid JSON matching the schema:
+1. bottleneckHeadline: 1 sharp sentence starting with "#1 Funnel Bottleneck:" pinpointing the biggest revenue leak (especially comparing ${weakHook} vs ${winningHook} in ${profile.cityArea}).
+2. bottleneckBadge: Short alert pill text (under 36 chars), e.g. "#1 Bottleneck • -₹14,200/mo leak".
+3. projectedMonthlyLiftSummary: 1 short line showing projected monthly revenue lift in ₹, e.g. "Projected impact: ₹1,84,300 → ₹2,28,000 monthly revenue".
+4. actions: EXACTLY 3 prioritized action items with priority ("Priority 1", "Priority 2", "Priority 3"), short impactTag (e.g. "+1.1x ROAS", "-₹12 CPL", "+19% Orders"), crisp title (under 8 words), 1-2 sentence fixExplanation tailored to ${profile.businessName}, and concise projectedLift (e.g. "+₹18,500/mo").
+5. weakHookBrief: A concrete, actionable UGC Reel Campaign Topic brief (12-22 words) designed to replace ${weakHook} with a higher-retention 0-3s opening hook for ${profile.businessName}’s offer ("${profile.keyOffer}").
+6. weakHookAngle: A punchy 6-12 word creative angle for the replacement hook.`;
+
+      const { response } = await generateWithFallbackModels(
+        ai,
+        {
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are MarketLens AI’s ROI Coach. Give blunt, high-impact, hyperlocal growth diagnostics for Indian SMBs in strict JSON. Never contradict the provided deterministic KPI numbers.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                bottleneckHeadline: { type: Type.STRING },
+                bottleneckBadge: { type: Type.STRING },
+                projectedMonthlyLiftSummary: { type: Type.STRING },
+                actions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      priority: { type: Type.STRING },
+                      impactTag: { type: Type.STRING },
+                      title: { type: Type.STRING },
+                      fixExplanation: { type: Type.STRING },
+                      projectedLift: { type: Type.STRING },
+                    },
+                    required: [
+                      'priority',
+                      'impactTag',
+                      'title',
+                      'fixExplanation',
+                      'projectedLift',
+                    ],
+                  },
+                },
+                weakHookBrief: { type: Type.STRING },
+                weakHookAngle: { type: Type.STRING },
+              },
+              required: [
+                'bottleneckHeadline',
+                'bottleneckBadge',
+                'projectedMonthlyLiftSummary',
+                'actions',
+                'weakHookBrief',
+                'weakHookAngle',
+              ],
+            },
+          },
+        },
+        preferredModel
+      );
+
+      const rawText = (response.text ?? '').trim();
+      if (!rawText) {
+        return res.status(503).json({ error: 'Live AI servers are busy' });
+      }
+
+      const parsed = JSON.parse(rawText);
+      return res.json({
+        report: parsed,
+        language,
+        generatedAt: new Date().toISOString(),
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Service unavailable';
+      console.error('[MarketLens AI] /api/growth-diagnostics error:', message);
+      const status =
+        message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
+          ? 429
+          : message.includes('API_KEY') || message.includes('403')
+            ? 403
+            : 503;
+      return res.status(status).json({ error: 'Live AI servers are busy' });
+    }
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {

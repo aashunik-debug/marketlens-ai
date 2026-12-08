@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import type {
   BrandDNA,
   BusinessProfile,
-  CampaignPreviewMetrics,
   DemoPreset,
   Language,
   TabId,
@@ -126,23 +125,6 @@ export default function App() {
     }
   };
 
-  const activePreset =
-    DEMO_PRESETS.find((p) => p.id === activePresetId) ?? defaultPreset;
-
-  const derivedMetrics: CampaignPreviewMetrics =
-    activePresetId === activePreset.id
-      ? activePreset.previewMetrics
-      : {
-          spend: businessProfile.monthlyBudget || 8000,
-          revenue: Math.round((businessProfile.monthlyBudget || 8000) * 3.8),
-          roas: 3.8,
-          cpl: 62,
-          leads: Math.max(12, Math.round((businessProfile.monthlyBudget || 8000) / 62)),
-          orders: Math.max(6, Math.round((businessProfile.monthlyBudget || 8000) / 145)),
-          impressions: Math.round((businessProfile.monthlyBudget || 8000) * 5.2),
-          clicks: Math.round((businessProfile.monthlyBudget || 8000) * 0.31),
-        };
-
   return (
     <div className="min-h-screen flex bg-[#F8FAFC] text-[#0F172A]">
       <Sidebar
@@ -208,15 +190,8 @@ export default function App() {
             <CampaignAnalytics
               profile={businessProfile}
               brandDNA={brandDNA}
-              metrics={derivedMetrics}
-              onNavigateTab={setActiveTab}
-              onFixWeakHook={(weakTopic) =>
-                handleSendToUgcStudio(
-                  weakTopic,
-                  undefined,
-                  'Campaign Analytics • Weak Hook Fix'
-                )
-              }
+              language={language}
+              onSendToUgcStudio={handleSendToUgcStudio}
             />
           )}
         </main>
