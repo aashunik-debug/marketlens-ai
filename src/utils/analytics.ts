@@ -10,9 +10,16 @@ import type {
   HookVariantMetrics,
   ProductImage,
 } from '../types';
+import {
+  MAX_IMAGE_FILE_SIZE_BYTES,
+  MAX_UPLOADED_IMAGES,
+  sanitizeCsvCell,
+  validateImageFile,
+  validateNonNegativeNumber,
+} from './validation';
 
-export const MAX_PRODUCT_IMAGES = 5;
-export const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+export const MAX_PRODUCT_IMAGES = MAX_UPLOADED_IMAGES;
+export const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_FILE_SIZE_BYTES;
 
 export function safeDivide(numerator: number, denominator: number): number {
   if (
@@ -527,18 +534,6 @@ export interface ManualRowValidationResult {
   error?: string;
 }
 
-function parseNonNegativeNumber(raw: string | number): number | null {
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw) || raw < 0) return null;
-    return raw;
-  }
-  const cleaned = raw.replace(/[₹,%\s]/g, '').trim();
-  if (!cleaned) return null;
-  const num = Number(cleaned);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return num;
-}
-
 function normalizeHookVariant(raw: string): HookVariant | null {
   const lower = raw.trim().toLowerCase();
   if (lower === 'hook a' || lower === 'a' || lower === 'variant a') {
@@ -561,45 +556,54 @@ export function validateManualCampaignRow(input: {
   orders: string;
   revenue: string;
 }): ManualRowValidationResult {
-  const date = input.date.trim();
+  const date = sanitizeCsvCell(input.date);
   if (!date) {
     return { ok: false, error: 'Please enter a valid campaign date.' };
   }
 
-  const hookVariant = normalizeHookVariant(input.hookVariant);
+  const hookVariant = normalizeHookVariant(sanitizeCsvCell(input.hookVariant));
   if (!hookVariant) {
     return { ok: false, error: 'Hook Variant must be "Hook A" or "Hook B".' };
   }
 
-  const spend = parseNonNegativeNumber(input.spend);
-  const impressions = parseNonNegativeNumber(input.impressions);
-  const retention3sPct = parseNonNegativeNumber(input.retention3sPct);
-  const clicks = parseNonNegativeNumber(input.clicks);
-  const leads = parseNonNegativeNumber(input.leads);
-  const orders = parseNonNegativeNumber(input.orders);
-  const revenue = parseNonNegativeNumber(input.revenue);
+  const spendCheck = validateNonNegativeNumber(input.spend, 'Spend');
+  const impCheck = validateNonNegativeNumber(input.impressions, 'Impressions');
+  const retCheck = validateNonNegativeNumber(
+    input.retention3sPct,
+    '3-Sec Hook Retention %',
+    100
+  );
+  const clicksCheck = validateNonNegativeNumber(input.clicks, 'Reel Link Clicks');
+  const leadsCheck = validateNonNegativeNumber(input.leads, 'WhatsApp Leads');
+  const ordersCheck = validateNonNegativeNumber(input.orders, 'Completed Orders');
+  const revCheck = validateNonNegativeNumber(input.revenue, 'Revenue');
 
-  if (
-    spend === null ||
-    impressions === null ||
-    retention3sPct === null ||
-    clicks === null ||
-    leads === null ||
-    orders === null ||
-    revenue === null
-  ) {
-    return {
-      ok: false,
-      error: 'All numeric fields must be valid non-negative numbers (no NaN or negatives).',
-    };
+  for (const check of [
+    spendCheck,
+    impCheck,
+    retCheck,
+    clicksCheck,
+    leadsCheck,
+    ordersCheck,
+    revCheck,
+  ]) {
+    if (!check.ok || check.value === undefined) {
+      return {
+        ok: false,
+        error:
+          check.error ||
+          'All numeric fields must be valid non-negative numbers (no NaN or negatives).',
+      };
+    }
   }
 
-  if (retention3sPct > 100) {
-    return {
-      ok: false,
-      error: '3-Sec Hook Retention % must be between 0 and 100.',
-    };
-  }
+  const spend = spendCheck.value!;
+  const impressions = impCheck.value!;
+  const retention3sPct = retCheck.value!;
+  const clicks = clicksCheck.value!;
+  const leads = leadsCheck.value!;
+  const orders = ordersCheck.value!;
+  const revenue = revCheck.value!;
 
   if (clicks > impressions && impressions > 0) {
     return {
@@ -816,12 +820,13 @@ export function estimateDataUrlKB(dataUrl: string): number {
   return Math.max(1, Math.round((payload.length * 3) / 4 / 1024));
 }
 
-export async function compressImageFile(file: File): Promise<ProductImage> {
-  if (!file.type.startsWith('image/')) {
-    throw new Error(`"${file.name}" is not a supported image format.`);
-  }
-  if (file.size > MAX_IMAGE_SIZE_BYTES) {
-    throw new Error(`"${file.name}" exceeds the 2 MB file size limit.`);
+export async function compressImageFile(
+  file: File,
+  existingCount = 0
+): Promise<ProductImage> {
+  const check = validateImageFile(file, existingCount);
+  if (!check.ok) {
+    throw new Error(check.error || `"${file.name}" is not a valid image file.`);
   }
 
   const rawDataUrl = await new Promise<string>((resolve, reject) => {

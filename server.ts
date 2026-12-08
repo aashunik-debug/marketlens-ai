@@ -738,7 +738,7 @@ Return strictly valid JSON matching the schema:
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`MarketLens AI server listening on http://0.0.0.0:${PORT}`);
+    process.stdout.write(`MarketLens AI server listening on http://0.0.0.0:${PORT}\n`);
   });
 }
 

@@ -44,6 +44,7 @@ import {
   sanitizePositiveBudget,
 } from '../utils/budget';
 import { formatINR, formatIndianNumber } from '../utils/analytics';
+import { validatePositiveBudget } from '../utils/validation';
 
 interface CampaignPlannerProps {
   profile: BusinessProfile;
@@ -121,6 +122,15 @@ export function CampaignPlanner({
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationNotice, setGenerationNotice] = useState<string | null>(null);
   const [copiedDayId, setCopiedDayId] = useState<string | null>(null);
+  const copyTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current !== null) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Interactive ₹ Budget Allocator state
   const [budgetInput, setBudgetInput] = useState<string>(
@@ -173,17 +183,13 @@ export function CampaignPlanner({
 
   const handleBudgetInputChange = (rawVal: string) => {
     setBudgetInput(rawVal);
-    if (rawVal.trim() === '') {
-      setBudgetError('Enter a positive monthly budget in ₹.');
-      return;
-    }
-    const parsed = Number(rawVal);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      setBudgetError('Budget must be a positive number greater than ₹0.');
+    const check = validatePositiveBudget(rawVal, 'Monthly budget');
+    if (!check.ok || check.value === undefined) {
+      setBudgetError(check.error || 'Budget must be a positive number greater than ₹0.');
       return;
     }
     setBudgetError(null);
-    onUpdateMonthlyBudget(Math.round(parsed));
+    onUpdateMonthlyBudget(check.value);
   };
 
   const handleSliderChange = (key: BudgetBucketKey, nextPct: number) => {
@@ -232,7 +238,10 @@ export function CampaignPlanner({
     try {
       await navigator.clipboard.writeText(day.copyText);
       setCopiedDayId(day.id);
-      window.setTimeout(() => {
+      if (copyTimeoutRef.current !== null) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = window.setTimeout(() => {
         setCopiedDayId((curr) => (curr === day.id ? null : curr));
       }, 1800);
     } catch {
@@ -404,7 +413,11 @@ export function CampaignPlanner({
 
         {/* Clean One-Line Fallback Banner */}
         {generationNotice && (
-          <div className="bg-[#FFFBEB] border border-[#F59E0B]/35 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+          <div
+            role="status"
+            aria-live="polite"
+            className="bg-[#FFFBEB] border border-[#F59E0B]/35 rounded-xl px-4 py-3 flex items-center justify-between gap-3"
+          >
             <div className="flex items-center gap-2.5 text-[12px] text-[#92400E]">
               <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0" />
               <span>{generationNotice}</span>
@@ -644,7 +657,13 @@ export function CampaignPlanner({
                 />
               </div>
               {budgetError && (
-                <p className="text-[11px] font-medium text-[#DC2626]">{budgetError}</p>
+                <p
+                  role="alert"
+                  aria-live="polite"
+                  className="text-[11px] font-medium text-[#DC2626]"
+                >
+                  {budgetError}
+                </p>
               )}
             </div>
 

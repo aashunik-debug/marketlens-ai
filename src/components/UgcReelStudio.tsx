@@ -44,7 +44,11 @@ import {
   drawReelFrame,
   preloadReelImages,
   renderReelToWebM,
-} from '../utils/reelRenderer';
+} from '../utils/videoRenderer';
+import {
+  MAX_TEXT_INPUT_LENGTH,
+  validateTextInputLength,
+} from '../utils/validation';
 import { TeleprompterModal } from './TeleprompterModal';
 
 interface UgcReelStudioProps {
@@ -128,6 +132,7 @@ export function UgcReelStudio({
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationNotice, setGenerationNotice] = useState<string | null>(null);
+  const [topicError, setTopicError] = useState<string | null>(null);
 
   // Live 9:16 preview playback state
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -374,6 +379,19 @@ export function UgcReelStudio({
   }, [isPreviewPlaying, voiceoverEnabled, previewTime, activeScenes, activeHook?.text]);
 
   const handleGenerateOptions = async () => {
+    setTopicError(null);
+    const candidateTopic = topic.trim() || fallbackBrandTopic;
+    const topicCheck = validateTextInputLength(
+      candidateTopic,
+      MAX_TEXT_INPUT_LENGTH,
+      'Campaign topic',
+      true
+    );
+    if (!topicCheck.ok) {
+      setTopicError(topicCheck.error || 'Campaign topic is too long.');
+      return;
+    }
+
     setIsGenerating(true);
     setGenerationNotice(null);
     setIsPreviewPlaying(false);
@@ -383,7 +401,7 @@ export function UgcReelStudio({
       const result = await generateUgcCreative(
         profile,
         brandDNA,
-        topic.trim() || fallbackBrandTopic,
+        topicCheck.value || fallbackBrandTopic,
         duration,
         language
       );
@@ -625,11 +643,24 @@ export function UgcReelStudio({
               <input
                 id="reel-topic"
                 type="text"
+                maxLength={MAX_TEXT_INPUT_LENGTH}
                 value={topic}
-                onChange={(e) => setTopic(e.target.value)}
+                onChange={(e) => {
+                  setTopicError(null);
+                  setTopic(e.target.value);
+                }}
                 placeholder="e.g. Weekend Pour-Over Tasting Flight + Free Cookie till 6 PM"
                 className="w-full px-3.5 py-2.5 rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
               />
+              {topicError && (
+                <p
+                  role="alert"
+                  aria-live="polite"
+                  className="text-[11px] font-medium text-[#DC2626]"
+                >
+                  {topicError}
+                </p>
+              )}
             </div>
 
             <div className="sm:col-span-4 flex flex-col gap-1.5">
@@ -678,7 +709,11 @@ export function UgcReelStudio({
           </div>
 
           {generationNotice && (
-            <div className="bg-[#FFFBEB] border border-[#F59E0B]/35 rounded-xl px-4 py-3 flex items-start justify-between gap-3">
+            <div
+              role="status"
+              aria-live="polite"
+              className="bg-[#FFFBEB] border border-[#F59E0B]/35 rounded-xl px-4 py-3 flex items-start justify-between gap-3"
+            >
               <div className="flex items-start gap-2.5 text-[12px] text-[#92400E]">
                 <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
                 <span>{generationNotice}</span>
@@ -928,12 +963,16 @@ export function UgcReelStudio({
 
                   {/* On-Screen Caption Inline Input */}
                   <div className="flex flex-col gap-1">
-                    <label className="text-[11px] font-semibold text-[#64748B]">
+                    <label
+                      htmlFor={`scene-caption-${scene.id}`}
+                      className="text-[11px] font-semibold text-[#64748B]"
+                    >
                       {isFirst
                         ? 'Opening Hook On-Screen Caption (0–3s)'
                         : 'On-Screen Video Caption'}
                     </label>
                     <input
+                      id={`scene-caption-${scene.id}`}
                       type="text"
                       value={isFirst ? activeHook?.text || '' : scene.onScreenCaption}
                       onChange={(e) => {
@@ -950,10 +989,14 @@ export function UgcReelStudio({
 
                   {/* Spoken Dialogue Inline Textarea */}
                   <div className="flex flex-col gap-1">
-                    <label className="text-[11px] font-semibold text-[#64748B]">
+                    <label
+                      htmlFor={`scene-spoken-${scene.id}`}
+                      className="text-[11px] font-semibold text-[#64748B]"
+                    >
                       Spoken Voiceover / Teleprompter Line
                     </label>
                     <textarea
+                      id={`scene-spoken-${scene.id}`}
                       rows={2}
                       value={scene.spokenLine}
                       onChange={(e) =>
@@ -1233,7 +1276,11 @@ export function UgcReelStudio({
 
           {/* Render Error Banner */}
           {renderError && (
-            <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#DC2626]/30 text-[#991B1B] text-[12px] flex items-start gap-2">
+            <div
+              role="alert"
+              aria-live="polite"
+              className="p-3 rounded-xl bg-[#FEF2F2] border border-[#DC2626]/30 text-[#991B1B] text-[12px] flex items-start gap-2"
+            >
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#DC2626]" />
               <span>{renderError}</span>
             </div>

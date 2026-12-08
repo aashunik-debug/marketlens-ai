@@ -468,6 +468,7 @@ export function CampaignAnalytics({
         {dataAlert && (
           <div
             role="alert"
+            aria-live="polite"
             className={`rounded-xl px-4 py-3 flex items-start justify-between gap-3 border ${
               dataAlert.type === 'error'
                 ? 'bg-[#FEF2F2] border-[#DC2626]/30 text-[#991B1B]'
@@ -525,6 +526,7 @@ export function CampaignAnalytics({
             {manualFormError && (
               <div
                 role="alert"
+                aria-live="polite"
                 className="px-3.5 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-[12px] font-medium text-[#991B1B] flex items-center gap-2"
               >
                 <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0" />
@@ -534,10 +536,14 @@ export function CampaignAnalytics({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-semibold text-[#475569]">
+                <label
+                  htmlFor="manual-date"
+                  className="text-[11px] font-semibold text-[#475569]"
+                >
                   Date
                 </label>
                 <input
+                  id="manual-date"
                   type="date"
                   value={manualDate}
                   onChange={(e) => setManualDate(e.target.value)}
@@ -547,10 +553,14 @@ export function CampaignAnalytics({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-semibold text-[#475569]">
+                <label
+                  htmlFor="manual-hook"
+                  className="text-[11px] font-semibold text-[#475569]"
+                >
                   Hook Variant
                 </label>
                 <select
+                  id="manual-hook"
                   value={manualHook}
                   onChange={(e) => setManualHook(e.target.value as HookVariant)}
                   className="px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] text-[13px] text-[#0F172A] focus:outline-none focus:border-[#4F46E5]"
@@ -561,10 +571,14 @@ export function CampaignAnalytics({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-semibold text-[#475569]">
+                <label
+                  htmlFor="manual-spend"
+                  className="text-[11px] font-semibold text-[#475569]"
+                >
                   Spend (₹)
                 </label>
                 <input
+                  id="manual-spend"
                   type="number"
                   min={0}
                   step="any"
@@ -576,10 +590,14 @@ export function CampaignAnalytics({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-semibold text-[#475569]">
+                <label
+                  htmlFor="manual-impressions"
+                  className="text-[11px] font-semibold text-[#475569]"
+                >
                   Impressions
                 </label>
                 <input
+                  id="manual-impressions"
                   type="number"
                   min={0}
                   step="1"
@@ -591,10 +609,14 @@ export function CampaignAnalytics({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-semibold text-[#475569]">
+                <label
+                  htmlFor="manual-retention"
+                  className="text-[11px] font-semibold text-[#475569]"
+                >
                   3-Sec Retention %
                 </label>
                 <input
+                  id="manual-retention"
                   type="number"
                   min={0}
                   max={100}
@@ -607,10 +629,14 @@ export function CampaignAnalytics({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-semibold text-[#475569]">
+                <label
+                  htmlFor="manual-clicks"
+                  className="text-[11px] font-semibold text-[#475569]"
+                >
                   Reel Link Clicks
                 </label>
                 <input
+                  id="manual-clicks"
                   type="number"
                   min={0}
                   step="1"
@@ -622,10 +648,14 @@ export function CampaignAnalytics({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-semibold text-[#475569]">
+                <label
+                  htmlFor="manual-leads"
+                  className="text-[11px] font-semibold text-[#475569]"
+                >
                   WhatsApp Leads
                 </label>
                 <input
+                  id="manual-leads"
                   type="number"
                   min={0}
                   step="1"
@@ -637,10 +667,14 @@ export function CampaignAnalytics({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-semibold text-[#475569]">
+                <label
+                  htmlFor="manual-orders"
+                  className="text-[11px] font-semibold text-[#475569]"
+                >
                   Completed Orders
                 </label>
                 <input
+                  id="manual-orders"
                   type="number"
                   min={0}
                   step="1"
@@ -652,10 +686,14 @@ export function CampaignAnalytics({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-semibold text-[#475569]">
+                <label
+                  htmlFor="manual-revenue"
+                  className="text-[11px] font-semibold text-[#475569]"
+                >
                   Revenue (₹)
                 </label>
                 <input
+                  id="manual-revenue"
                   type="number"
                   min={0}
                   step="any"
@@ -1280,7 +1318,11 @@ export function CampaignAnalytics({
 
         {/* Clean One-Line Fallback Banner */}
         {diagnosticsNotice && (
-          <div className="bg-[#FFFBEB] border border-[#F59E0B]/35 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+          <div
+            role="status"
+            aria-live="polite"
+            className="bg-[#FFFBEB] border border-[#F59E0B]/35 rounded-xl px-4 py-3 flex items-center justify-between gap-3"
+          >
             <div className="flex items-center gap-2.5 text-[12px] text-[#92400E]">
               <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0" />
               <span>{diagnosticsNotice}</span>

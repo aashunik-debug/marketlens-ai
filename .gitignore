@@ -2,7 +2,12 @@ node_modules/
 build/
 dist/
 coverage/
+.vitest/
 .DS_Store
 *.log
-.env*
+*.webm
+*.mp4
+.env
+.env.local
+.env.*
 !.env.example

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, FormEvent } from 'react';
 import {
   AlertTriangle,
@@ -25,6 +25,11 @@ import {
   compressImageFile,
   formatINR,
 } from '../utils/analytics';
+import {
+  MAX_TEXT_INPUT_LENGTH,
+  validatePositiveBudget,
+  validateTextInputLength,
+} from '../utils/validation';
 
 interface BrandDnaHubProps {
   profile: BusinessProfile;
@@ -51,10 +56,20 @@ export function BrandDnaHub({
 }: BrandDnaHubProps) {
   const copy = UI_COPY[language];
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
   const [copiedBrief, setCopiedBrief] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const updateField = <K extends keyof BusinessProfile>(
     field: K,
@@ -89,7 +104,10 @@ export function BrandDnaHub({
     const newlyCompressed = [];
     for (const file of filesToProcess) {
       try {
-        const compressed = await compressImageFile(file);
+        const compressed = await compressImageFile(
+          file,
+          profile.productImages.length + newlyCompressed.length
+        );
         newlyCompressed.push(compressed);
       } catch (err: unknown) {
         errors.push(err instanceof Error ? err.message : `Could not process ${file.name}.`);
@@ -127,7 +145,47 @@ export function BrandDnaHub({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!profile.businessName.trim()) return;
+    setFormError(null);
+
+    const nameCheck = validateTextInputLength(
+      profile.businessName,
+      120,
+      'Business name',
+      true
+    );
+    if (!nameCheck.ok) {
+      setFormError(nameCheck.error || 'Please enter a valid business name.');
+      return;
+    }
+
+    const budgetCheck = validatePositiveBudget(profile.monthlyBudget, 'Monthly budget');
+    if (!budgetCheck.ok) {
+      setFormError(budgetCheck.error || 'Monthly budget must be greater than ₹0.');
+      return;
+    }
+
+    const offerCheck = validateTextInputLength(
+      profile.keyOffer,
+      MAX_TEXT_INPUT_LENGTH,
+      'Key offer',
+      true
+    );
+    if (!offerCheck.ok) {
+      setFormError(offerCheck.error || 'Key offer exceeds maximum length.');
+      return;
+    }
+
+    const audienceCheck = validateTextInputLength(
+      profile.targetAudience,
+      MAX_TEXT_INPUT_LENGTH,
+      'Target audience',
+      true
+    );
+    if (!audienceCheck.ok) {
+      setFormError(audienceCheck.error || 'Target audience exceeds maximum length.');
+      return;
+    }
+
     await onGenerateBrandDNA();
   };
 
@@ -135,7 +193,8 @@ export function BrandDnaHub({
     try {
       await navigator.clipboard.writeText(hex);
       setCopiedHex(hex);
-      setTimeout(() => setCopiedHex(null), 1600);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedHex(null), 1600);
     } catch {
       // Clipboard fallback ignored silently
     }
@@ -165,7 +224,8 @@ export function BrandDnaHub({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedBrief(true);
-      setTimeout(() => setCopiedBrief(false), 1800);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedBrief(false), 1800);
     } catch {
       // Clipboard unavailable
     }
@@ -376,9 +436,13 @@ export function BrandDnaHub({
             <textarea
               id="keyOffer"
               rows={2}
+              maxLength={MAX_TEXT_INPUT_LENGTH}
               required
               value={profile.keyOffer}
-              onChange={(e) => updateField('keyOffer', e.target.value)}
+              onChange={(e) => {
+                setFormError(null);
+                updateField('keyOffer', e.target.value);
+              }}
               placeholder="e.g. ₹149 Monsoon Pour-Over Tasting Flight + Free Cookie till 6 PM"
               className="w-full px-3.5 py-2.5 rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 transition-colors resize-none"
             />
@@ -387,7 +451,10 @@ export function BrandDnaHub({
           {/* Product Image Upload (Max 5, Max 2 MB, Compressed Data URLs) */}
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <label className="text-[12px] font-semibold text-[#0F172A]">
+              <label
+                htmlFor="productImagesInput"
+                className="text-[12px] font-semibold text-[#0F172A]"
+              >
                 {copy.fields.productImages}
               </label>
               <span className="text-[12px] font-mono font-medium text-[#475569] tabular-nums">
@@ -405,6 +472,7 @@ export function BrandDnaHub({
               onClick={() => fileInputRef.current?.click()}
               role="button"
               tabIndex={0}
+              aria-label="Upload product photos (PNG, JPG, WebP, max 2 MB each)"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
@@ -418,9 +486,10 @@ export function BrandDnaHub({
               }`}
             >
               <input
+                id="productImagesInput"
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp"
                 multiple
                 onChange={handleFileInputChange}
                 className="hidden"
@@ -437,7 +506,11 @@ export function BrandDnaHub({
             </div>
 
             {uploadError && (
-              <div className="flex items-start gap-2 p-2.5 rounded-lg bg-[#FFFBEB] border border-[#F59E0B]/40 text-[#92400E] text-[12px]">
+              <div
+                role="alert"
+                aria-live="polite"
+                className="flex items-start gap-2 p-2.5 rounded-lg bg-[#FFFBEB] border border-[#F59E0B]/40 text-[#92400E] text-[12px]"
+              >
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#F59E0B]" />
                 <span>{uploadError}</span>
               </div>
@@ -478,6 +551,17 @@ export function BrandDnaHub({
               </div>
             )}
           </div>
+
+          {formError && (
+            <div
+              role="alert"
+              aria-live="polite"
+              className="flex items-start gap-2 p-3 rounded-xl bg-[#FEF2F2] border border-[#DC2626]/30 text-[#991B1B] text-[12px]"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#DC2626]" />
+              <span>{formError}</span>
+            </div>
+          )}
 
           {/* Primary CTA: Generate Brand DNA */}
           <button
@@ -557,7 +641,11 @@ export function BrandDnaHub({
 
         {/* Optional Amber Notice when Fallback Engaged */}
         {generationNotice && (
-          <div className="bg-[#FFFBEB] border border-[#F59E0B]/35 rounded-xl px-4 py-3 flex items-start justify-between gap-3">
+          <div
+            role="status"
+            aria-live="polite"
+            className="bg-[#FFFBEB] border border-[#F59E0B]/35 rounded-xl px-4 py-3 flex items-start justify-between gap-3"
+          >
             <div className="flex items-start gap-2.5 text-[13px] text-[#92400E]">
               <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
               <span>{generationNotice}</span>
