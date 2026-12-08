@@ -431,25 +431,40 @@ export function computeDailySpendRevenue(
     }));
 }
 
+/**
+ * Generates deterministic 7-day Hook A vs Hook B sample campaign performance rows
+ * calibrated to the active Indian SMB preset or custom monthly budget.
+ */
 export function buildSampleCampaignRows(
   profile: BusinessProfile
 ): CampaignResultRow[] {
   const nameLower = (profile.businessName || '').toLowerCase();
+  const idLower = (profile.id || '').toLowerCase();
   const monthly = Math.max(4000, profile.monthlyBudget || 8000);
-  // Scale 7-day sample spend naturally (~25% of monthly budget, or preset-realistic scale)
-  const weeklyBudget = nameLower.includes('katha')
-    ? 12400
-    : nameLower.includes('zari')
-      ? 18200
-      : nameLower.includes('ironpulse')
-        ? 14800
+
+  const isKatha = nameLower.includes('katha') || idLower.includes('katha');
+  const isKalaVastra =
+    nameLower.includes('kalavastra') ||
+    idLower.includes('kalavastra') ||
+    nameLower.includes('handloom');
+  const isApexFit =
+    nameLower.includes('apexfit') ||
+    idLower.includes('apexfit') ||
+    nameLower.includes('fitness');
+
+  const weeklyBudget = isKatha
+    ? 8000
+    : isKalaVastra
+      ? 15000
+      : isApexFit
+        ? 12000
         : Math.max(3500, Math.round(monthly * 0.45));
 
-  const aov = nameLower.includes('katha')
+  const aov = isKatha
     ? 640
-    : nameLower.includes('zari')
+    : isKalaVastra
       ? 2450
-      : nameLower.includes('ironpulse')
+      : isApexFit
         ? 1850
         : 950;
 

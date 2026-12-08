@@ -931,17 +931,22 @@ export function drawReelFrame(
 
 /**
  * Encodes a complete 9:16 UGC Reel directly in the browser using HTML5 Canvas + MediaRecorder
- * and returns a downloadable `.webm` object URL artifact.
+ * and returns a downloadable `.webm` object URL artifact. Supports clean cancellation via `AbortSignal`
+ * and guarantees disposal of timers, media stream tracks, and recorder listeners.
  */
 export async function renderReelToWebM(
   config: ReelRenderConfig,
-  onProgress: (percent: number) => void
+  onProgress: (percent: number) => void,
+  signal?: AbortSignal
 ): Promise<RenderedVideoArtifact> {
   const mimeType = detectSupportedWebMMimeType();
   if (!mimeType) {
     throw new Error(
       'Your browser does not support WebM MediaRecorder video recording. Please try Chrome or Edge.'
     );
+  }
+  if (signal?.aborted) {
+    throw new DOMException('Render aborted', 'AbortError');
   }
 
   const canvas = document.createElement('canvas');
@@ -955,6 +960,9 @@ export async function renderReelToWebM(
   const loadedImages = await preloadReelImages(
     config.profile.productImages.map((img) => img.dataUrl)
   );
+  if (signal?.aborted) {
+    throw new DOMException('Render aborted', 'AbortError');
+  }
 
   drawReelFrame(ctx, 0, config, loadedImages);
 
@@ -965,6 +973,25 @@ export async function renderReelToWebM(
   });
 
   const chunks: BlobPart[] = [];
+  let frameTimerId: number | null = null;
+
+  const cleanupResources = () => {
+    if (frameTimerId !== null) {
+      window.clearTimeout(frameTimerId);
+      frameTimerId = null;
+    }
+    recorder.ondataavailable = null;
+    recorder.onstop = null;
+    recorder.onerror = null;
+    stream.getTracks().forEach((track) => {
+      try {
+        track.stop();
+      } catch {
+        // Ignore already-stopped track errors
+      }
+    });
+  };
+
   recorder.ondataavailable = (event) => {
     if (event.data && event.data.size > 0) {
       chunks.push(event.data);
@@ -980,52 +1007,96 @@ export async function renderReelToWebM(
     };
   });
 
-  recorder.start(250);
-  onProgress(1);
+  try {
+    recorder.start(250);
+    onProgress(1);
 
-  const durationMs = config.durationSec * 1000;
-  const startWall = performance.now();
+    const durationMs = config.durationSec * 1000;
+    const startWall = performance.now();
 
-  await new Promise<void>((resolve) => {
-    const step = () => {
-      const elapsedMs = performance.now() - startWall;
-      const currentSec = Math.min(config.durationSec, elapsedMs / 1000);
-      drawReelFrame(ctx, currentSec, config, loadedImages);
+    await new Promise<void>((resolve, reject) => {
+      const handleAbort = () => {
+        if (frameTimerId !== null) {
+          window.clearTimeout(frameTimerId);
+          frameTimerId = null;
+        }
+        reject(new DOMException('Render aborted', 'AbortError'));
+      };
 
-      const pct = Math.min(99, Math.max(1, Math.round((elapsedMs / durationMs) * 100)));
-      onProgress(pct);
-
-      if (elapsedMs < durationMs) {
-        window.setTimeout(step, 1000 / REEL_FPS);
-      } else {
-        drawReelFrame(ctx, config.durationSec, config, loadedImages);
-        resolve();
+      if (signal) {
+        if (signal.aborted) {
+          handleAbort();
+          return;
+        }
+        signal.addEventListener('abort', handleAbort, { once: true });
       }
+
+      const step = () => {
+        if (signal?.aborted) {
+          handleAbort();
+          return;
+        }
+        const elapsedMs = performance.now() - startWall;
+        const currentSec = Math.min(config.durationSec, elapsedMs / 1000);
+        drawReelFrame(ctx, currentSec, config, loadedImages);
+
+        const pct = Math.min(
+          99,
+          Math.max(1, Math.round((elapsedMs / durationMs) * 100))
+        );
+        onProgress(pct);
+
+        if (elapsedMs < durationMs) {
+          frameTimerId = window.setTimeout(step, 1000 / REEL_FPS);
+        } else {
+          drawReelFrame(ctx, config.durationSec, config, loadedImages);
+          if (signal) {
+            signal.removeEventListener('abort', handleAbort);
+          }
+          resolve();
+        }
+      };
+
+      step();
+    });
+
+    if (recorder.state !== 'inactive') {
+      recorder.stop();
+    }
+    const blob = await recordingDone;
+    cleanupResources();
+
+    if (signal?.aborted) {
+      throw new DOMException('Render aborted', 'AbortError');
+    }
+
+    onProgress(100);
+    const url = URL.createObjectURL(blob);
+    const slug = (config.profile.businessName || 'marketlens-reel')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-');
+    const variantSuffix = config.variantLabel
+      ? `-${config.variantLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+      : '-variant-a';
+
+    return {
+      url,
+      mimeType,
+      fileName: `marketlens-ai-${slug}${variantSuffix}-${config.durationSec}s.webm`,
+      durationSec: config.durationSec,
+      sizeKB: Math.max(1, Math.round(blob.size / 1024)),
+      variantLabel: config.variantLabel || 'Variant A',
+      hookText: config.hookText,
     };
-    step();
-  });
-
-  recorder.stop();
-  stream.getTracks().forEach((track) => track.stop());
-
-  const blob = await recordingDone;
-  onProgress(100);
-
-  const url = URL.createObjectURL(blob);
-  const slug = (config.profile.businessName || 'marketlens-reel')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-');
-  const variantSuffix = config.variantLabel
-    ? `-${config.variantLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
-    : '-variant-a';
-
-  return {
-    url,
-    mimeType,
-    fileName: `marketlens-ai-${slug}${variantSuffix}-${config.durationSec}s.webm`,
-    durationSec: config.durationSec,
-    sizeKB: Math.max(1, Math.round(blob.size / 1024)),
-    variantLabel: config.variantLabel || 'Variant A',
-    hookText: config.hookText,
-  };
+  } catch (err) {
+    if (recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore stop error on aborted recorder
+      }
+    }
+    cleanupResources();
+    throw err;
+  }
 }

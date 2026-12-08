@@ -68,9 +68,13 @@ export interface DemoPreset {
   badgeLocation: string;
   campaignTag: string;
   campaignMeta: string;
+  defaultCampaignObjective: CampaignObjective;
+  defaultAovINR: number;
+  defaultProfitMarginPct: number;
   profile: BusinessProfile;
   initialBrandDNA: BrandDNA;
   previewMetrics: CampaignPreviewMetrics;
+  sampleCampaignRows: CampaignResultRow[];
 }
 
 export interface GenerateBrandDNAResult {

@@ -363,10 +363,35 @@ function isRetryableStatus(status: number, bodyText: string): boolean {
   );
 }
 
+/**
+ * Creates a lightweight monotonic sequence guard so rapid clicks or tab switches
+ * ignore stale async responses without triggering extra network overhead.
+ */
+export function createRequestSequenceGuard() {
+  let latestId = 0;
+  return {
+    next(): number {
+      latestId += 1;
+      return latestId;
+    },
+    isCurrent(requestId: number): boolean {
+      return requestId === latestId;
+    },
+    invalidate(): void {
+      latestId += 1;
+    },
+  };
+}
+
 async function postGeminiWithFallback<T>(
   endpoint: string,
-  payload: Record<string, unknown>
-): Promise<{ ok: true; data: T } | { ok: false }> {
+  payload: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<{ ok: true; data: T } | { ok: false; aborted?: boolean }> {
+  if (signal?.aborted) {
+    return { ok: false, aborted: true };
+  }
+
   const cacheKey = buildDeterministicCacheKey(endpoint, payload);
   const cached = readGeminiCache<T>(cacheKey);
   if (cached !== null) {
@@ -375,13 +400,20 @@ async function postGeminiWithFallback<T>(
 
   const inFlight = geminiInFlightRequests.get(cacheKey);
   if (inFlight) {
-    return (await inFlight) as { ok: true; data: T } | { ok: false };
+    const sharedResult = (await inFlight) as { ok: true; data: T } | { ok: false };
+    if (signal?.aborted) {
+      return { ok: false, aborted: true };
+    }
+    return sharedResult;
   }
 
   const requestPromise = (async (): Promise<
     { ok: true; data: unknown } | { ok: false }
   > => {
     for (let i = 0; i < GEMINI_FALLBACK_MODELS.length; i++) {
+      if (signal?.aborted) {
+        return { ok: false };
+      }
       const preferredModel = GEMINI_FALLBACK_MODELS[i];
       try {
         const response = await fetch(endpoint, {
@@ -390,6 +422,7 @@ async function postGeminiWithFallback<T>(
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ ...payload, preferredModel }),
+          signal,
         });
 
         if (response.ok) {
@@ -406,6 +439,9 @@ async function postGeminiWithFallback<T>(
         }
         return { ok: false };
       } catch {
+        if (signal?.aborted) {
+          return { ok: false };
+        }
         const hasMore = i < GEMINI_FALLBACK_MODELS.length - 1;
         if (hasMore) {
           await waitMs(GEMINI_RETRY_DELAY_MS);
@@ -419,7 +455,11 @@ async function postGeminiWithFallback<T>(
 
   geminiInFlightRequests.set(cacheKey, requestPromise);
   try {
-    return (await requestPromise) as { ok: true; data: T } | { ok: false };
+    const resolved = (await requestPromise) as { ok: true; data: T } | { ok: false };
+    if (signal?.aborted) {
+      return { ok: false, aborted: true };
+    }
+    return resolved;
   } finally {
     geminiInFlightRequests.delete(cacheKey);
   }
@@ -431,13 +471,15 @@ async function postGeminiWithFallback<T>(
  */
 export async function generateBrandDNA(
   profile: BusinessProfile,
-  language: Language
+  language: Language,
+  signal?: AbortSignal
 ): Promise<GenerateBrandDNAResult> {
   const fallback = buildFallbackBrandDNA(profile, language);
 
   const result = await postGeminiWithFallback<{ brandDNA?: Partial<BrandDNA> }>(
     '/api/brand-dna',
-    { profile, language }
+    { profile, language },
+    signal
   );
 
   if (!result.ok || !result.data?.brandDNA) {
@@ -876,19 +918,24 @@ export async function generateUgcCreative(
   brandDNA: BrandDNA | null,
   topic: string,
   duration: ReelDuration,
-  language: Language
+  language: Language,
+  signal?: AbortSignal
 ): Promise<GenerateUgcCreativeResult> {
   const fallback = buildFallbackUgcCreative(profile, brandDNA, topic, duration, language);
 
   const result = await postGeminiWithFallback<{
     creative?: { hooks?: Array<Partial<UgcHook>>; scripts?: Array<Partial<UgcScriptStyle>> };
-  }>('/api/ugc-creative', {
-    profile,
-    brandDNA,
-    topic,
-    duration,
-    language,
-  });
+  }>(
+    '/api/ugc-creative',
+    {
+      profile,
+      brandDNA,
+      topic,
+      duration,
+      language,
+    },
+    signal
+  );
 
   if (!result.ok || !result.data?.creative) {
     return {
@@ -1319,7 +1366,8 @@ export async function generateCampaignPlan(
   brandDNA: BrandDNA | null,
   objective: CampaignObjective,
   durationDays: CampaignDurationDays,
-  language: Language
+  language: Language,
+  signal?: AbortSignal
 ): Promise<GenerateCampaignPlanResult> {
   const fallback = buildFallbackCampaignPlan(
     profile,
@@ -1331,13 +1379,17 @@ export async function generateCampaignPlan(
 
   const result = await postGeminiWithFallback<{
     plan?: { summary?: string; days?: Array<Partial<CampaignDayItem>> };
-  }>('/api/campaign-plan', {
-    profile,
-    brandDNA,
-    objective,
-    durationDays,
-    language,
-  });
+  }>(
+    '/api/campaign-plan',
+    {
+      profile,
+      brandDNA,
+      objective,
+      durationDays,
+      language,
+    },
+    signal
+  );
 
   if (!result.ok || !result.data?.plan) {
     return {
@@ -1551,7 +1603,8 @@ export async function generateGrowthDiagnostics(
   brandDNA: BrandDNA | null,
   summary: AnalyticsKpiSummary,
   hookComparison: HookComparisonSummary,
-  language: Language
+  language: Language,
+  signal?: AbortSignal
 ): Promise<GenerateDiagnosticsResult> {
   const fallback = buildFallbackGrowthDiagnostics(
     profile,
@@ -1563,13 +1616,17 @@ export async function generateGrowthDiagnostics(
 
   const result = await postGeminiWithFallback<{
     report?: Partial<GrowthDiagnosticsReport>;
-  }>('/api/growth-diagnostics', {
-    profile,
-    brandDNA,
-    summary,
-    hookComparison,
-    language,
-  });
+  }>(
+    '/api/growth-diagnostics',
+    {
+      profile,
+      brandDNA,
+      summary,
+      hookComparison,
+      language,
+    },
+    signal
+  );
 
   if (!result.ok || !result.data?.report) {
     return {

@@ -3,6 +3,7 @@ import {
   BarChart3,
   CalendarRange,
   Clapperboard,
+  Download,
   Fingerprint,
   Sparkles,
   X,
@@ -19,6 +20,7 @@ interface SidebarProps {
   hasBrandDNA: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  onExportFullReport: () => void;
 }
 
 export const Sidebar = memo(function Sidebar({
@@ -29,6 +31,7 @@ export const Sidebar = memo(function Sidebar({
   hasBrandDNA,
   mobileOpen,
   onCloseMobile,
+  onExportFullReport,
 }: SidebarProps) {
   const copy = UI_COPY[language];
   const shortCity =
@@ -143,21 +146,33 @@ export const Sidebar = memo(function Sidebar({
         </nav>
       </div>
 
-      {/* Sidebar Footer Context Card */}
-      <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-semibold text-[#0F172A] truncate">
-            {businessProfile.primaryGoal || 'Growth Campaign'}
-          </span>
-          {hasBrandDNA && (
-            <span className="text-[11px] font-semibold text-[#065F46] bg-[#ECFDF5] px-2 py-0.5 rounded-full shrink-0">
-              DNA Ready
+      {/* Sidebar Footer Context Card + 1-Click Full Growth Report Export */}
+      <div className="flex flex-col gap-2.5">
+        <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] font-semibold text-[#0F172A] truncate">
+              {businessProfile.primaryGoal || 'Growth Campaign'}
             </span>
-          )}
+            {hasBrandDNA && (
+              <span className="text-[11px] font-semibold text-[#065F46] bg-[#ECFDF5] px-2 py-0.5 rounded-full shrink-0">
+                DNA Ready
+              </span>
+            )}
+          </div>
+          <span className="text-[12px] text-[#475569] tabular-nums truncate">
+            {formatINR(businessProfile.monthlyBudget)}/mo • {shortCity}
+          </span>
         </div>
-        <span className="text-[12px] text-[#475569] tabular-nums truncate">
-          {formatINR(businessProfile.monthlyBudget)}/mo • {shortCity}
-        </span>
+
+        <button
+          type="button"
+          onClick={onExportFullReport}
+          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] hover:border-[#4F46E5] hover:bg-[#EEF2FF]/60 text-[#0F172A] hover:text-[#4F46E5] text-[12px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
+          title="Download Brand DNA, UGC Script, 7-Day Sprint, KPI Scorecard & AI Coach Plan as Markdown"
+        >
+          <Download className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Export Full Growth Report (.md)</span>
+        </button>
       </div>
     </aside>
   );

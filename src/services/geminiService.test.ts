@@ -8,6 +8,7 @@ import {
 } from '../constants/appConfig';
 import {
   clearGeminiCache,
+  createRequestSequenceGuard,
   generateBrandDNA,
   generateCampaignPlan,
   generateGrowthDiagnostics,
@@ -247,5 +248,31 @@ describe('geminiService.ts 3-model fallback chain, TTL cache & graceful offline 
     expect(diagRes.usedFallback).toBe(true);
     expect(diagRes.report.actions).toHaveLength(3);
     expect(diagRes.report.weakHookBrief.length).toBeGreaterThan(10);
+  });
+
+  it('tracks stale async responses accurately with createRequestSequenceGuard()', () => {
+    const guard = createRequestSequenceGuard();
+    const first = guard.next();
+    expect(guard.isCurrent(first)).toBe(true);
+
+    const second = guard.next();
+    expect(guard.isCurrent(first)).toBe(false);
+    expect(guard.isCurrent(second)).toBe(true);
+
+    guard.invalidate();
+    expect(guard.isCurrent(second)).toBe(false);
+  });
+
+  it('short-circuits immediately without hitting the network when given an already-aborted AbortSignal', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const controller = new AbortController();
+    controller.abort();
+
+    const res = await generateBrandDNA(sampleProfile, 'en', controller.signal);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(res.usedFallback).toBe(true);
+    expect(res.brandDNA.source).toBe('fallback');
   });
 });
